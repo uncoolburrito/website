@@ -49,15 +49,15 @@ export default function MusicPage() {
 
                 <motion.div variants={itemVariants} className="mt-4 flex flex-col sm:flex-row gap-8 sm:gap-6 items-start sm:items-stretch">
                     <div className="flex flex-col gap-2 w-full sm:w-auto">
-                        <span className={`text-lg sm:text-xl text-foreground/80 font-medium transition-opacity duration-300 ${isPlaying === null ? 'opacity-0' : 'opacity-100'}`}>
-                            {isPlaying ? "what i'm listening to rn" : "i last listened to:"}
+                        <span className={`text-sm sm:text-base text-foreground/50 font-medium transition-opacity duration-300 ${isPlaying === null ? 'opacity-0' : 'opacity-100'}`}>
+                            {isPlaying ? "what i'm listening to rn:" : "i last listened to:"}
                         </span>
                         <SpotifyPlayer onPlaybackChange={setIsPlaying} />
                     </div>
 
                     <div className="flex flex-col gap-2 w-full sm:w-auto">
-                        <span className={`text-lg sm:text-xl text-foreground/80 font-medium transition-opacity duration-300 ${isOverhead === null ? 'opacity-0' : 'opacity-100'}`}>
-                            {isOverhead ? "what's flying above me rn" : "the last plane that passed by"}
+                        <span className={`text-sm sm:text-base text-foreground/50 font-medium transition-opacity duration-300 ${isOverhead === null ? 'opacity-0' : 'opacity-100'}`}>
+                            {isOverhead ? "what's flying above me rn:" : "the last plane that passed by:"}
                         </span>
                         <LastOverhead onPlaybackChange={setIsOverhead} />
                     </div>
