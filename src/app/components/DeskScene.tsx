@@ -2019,25 +2019,25 @@ export default function DeskScene() {
           style={{
             position: 'relative',
             width: '200px',
-            height: '182px',
+            height: '244px',
             transformStyle: 'preserve-3d',
             transform: REST_TILT,
             transition: 'transform .7s cubic-bezier(.34,1.06,.5,1)'
           }}
         >
           {/* Shadow & Extrusions */}
-          <div className="absolute left-[-14px] top-[14px] width-[228px] height-[200px] rounded-[22px] bg-black/55 blur-[22px]" style={{ width: '228px', height: '200px', transform: 'translateZ(-12px)' }} />
+          <div className="absolute left-[-14px] top-[14px] rounded-[22px] bg-black/55 blur-[22px]" style={{ width: '228px', height: '262px', transform: 'translateZ(-12px)' }} />
           <div
             ref={flipInnerRef}
             style={{
               position: 'relative',
               width: '200px',
-              height: '182px',
+              height: '244px',
               transformStyle: 'preserve-3d',
               transition: 'transform .8s cubic-bezier(.6,.02,.15,1)'
             }}
           >
-            {renderExtrusion(200, 182, 18, 12, 1, 6, '#ece5d4', '#ddd4bf')}
+            {renderExtrusion(200, 244, 18, 12, 1, 6, '#ece5d4', '#ddd4bf')}
 
             {/* A. Front Face */}
             <div
@@ -2092,7 +2092,7 @@ export default function DeskScene() {
                 overflow: 'hidden'
               }}
             >
-              <div className="absolute top-[11px] left-3 right-3 h-[102px] rounded-lg bg-[#0a0a0e] p-[5px] shadow-[inset_0_2px_9px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] border border-black/50" style={{ left: '12px', right: '12px' }}>
+              <div className="absolute top-[23px] left-[23px] w-[154px] h-[154px] rounded-lg bg-[#0a0a0e] p-[5px] shadow-[inset_0_2px_9px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] border border-black/50">
                 <div className="relative w-full h-full rounded-[3px] overflow-hidden bg-[#05050a]">
                   
                   {/* Mode 1: Live Viewfinder */}
@@ -2148,7 +2148,6 @@ export default function DeskScene() {
                   {/* Mode 2: Gallery Carousel */}
                   {lcdMode === 'gallery' && (
                     <div className="absolute inset-0 bg-[#0e0d12] text-white">
-                      {/* Fullscreen Background Image */}
                       <img 
                         src={galleryPhotos[galleryIndex].url} 
                         alt="" 
@@ -2213,7 +2212,7 @@ export default function DeskScene() {
 
               {/* Custom Physical Toggle Switch (LIVE / GALLERY) */}
               <div 
-                className="absolute bottom-[44px] left-[15px] right-[15px] h-[18px] flex items-center justify-center gap-3.5 z-30 select-none"
+                className="absolute bottom-[42px] left-[15px] right-[15px] h-[16px] flex items-center justify-center gap-3.5 z-30 select-none"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
               >
@@ -2270,12 +2269,12 @@ export default function DeskScene() {
               </div>
               
               {/* Back Face Button deck */}
-              <div className="absolute left-0 right-0 bottom-0 h-11 flex items-center justify-between px-[15px]">
+              <div className="absolute left-0 right-0 bottom-0 h-[40px] flex items-center justify-between px-[15px]">
                 <div 
                   onClick={(e) => {
                     e.stopPropagation();
                     enterFullscreen();
-                  }} 
+                  }}
                   onPointerDown={(e) => e.stopPropagation()}
                   className="w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold cursor-pointer active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)]"
                 >
@@ -2310,11 +2309,13 @@ export default function DeskScene() {
 
       {/* 9. Fullscreen viewfinder overlay */}
       {fullscreen && (
-        <div className="fixed inset-0 z-[70] bg-[#08070a] overflow-hidden w-screen h-screen">
-          <video ref={fsVideoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
-          <div ref={fsFlashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
-          <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_160px_rgba(0,0,0,0.6)]" />
-          <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.07)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-50" />
+        <div className="fixed inset-0 z-[70] bg-[#08070a] overflow-hidden w-screen h-screen flex items-center justify-center p-4">
+          <div className="relative w-[85vw] max-w-[600px] md:max-w-[75vh] aspect-square rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black">
+            <video ref={fsVideoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
+            <div ref={fsFlashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
+            <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_80px_rgba(0,0,0,0.65)]" />
+            <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.07)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-50" />
+          </div>
           
           <div className="absolute top-0 inset-x-0 p-[clamp(16px,3vh,28px)_clamp(18px,4vw,40px)] flex items-center justify-between z-10">
             <div className="flex items-center gap-[8px]">
