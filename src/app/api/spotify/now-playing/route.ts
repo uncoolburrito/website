@@ -23,7 +23,27 @@ const NOW_PLAYING_ENDPOINT = 'https://api.spotify.com/v1/me/player/currently-pla
 const RECENTLY_PLAYED_ENDPOINT = 'https://api.spotify.com/v1/me/player/recently-played?limit=1';
 const TOKEN_ENDPOINT = 'https://accounts.spotify.com/api/token';
 
+let globalCache: {
+    timestamp: number;
+    data: any;
+} | null = null;
+
+let cooldownUntil = 0;
+const CACHE_TTL_MS = 6000; // 6 seconds memory cache TTL
+const COOLDOWN_DURATION_MS = 180000; // 3 minutes cooldown on 429
+
+let cachedAccessToken = '';
+let tokenExpiresAt = 0; // ms timestamp
+let featuresCache: Record<string, { tempo: number; energy: number; danceability: number }> = {};
+
 const getAccessToken = async () => {
+    const now = Date.now();
+    // Use cached access token if it's still valid (with a 1-minute buffer)
+    if (cachedAccessToken && now < tokenExpiresAt - 60000) {
+        return { access_token: cachedAccessToken };
+    }
+
+    console.log("Spotify: Fetching new access token from Token Endpoint...");
     const response = await fetch(TOKEN_ENDPOINT, {
         method: 'POST',
         headers: {
@@ -38,37 +58,104 @@ const getAccessToken = async () => {
     });
 
     const data = await response.json();
-    if (!response.ok) {
+    if (response.ok && data.access_token) {
+        cachedAccessToken = data.access_token;
+        // expires_in is normally 3600 seconds
+        tokenExpiresAt = now + (data.expires_in * 1000);
+        console.log("Spotify: Token refreshed successfully. Expires at:", new Date(tokenExpiresAt).toLocaleTimeString());
+    } else {
         console.error("Spotify Token Fetch Error:", data);
     }
     return data;
 };
 
 export async function GET() {
+    const now = Date.now();
+
+    // 1. Check if we are in a rate-limiting cooldown window
+    if (now < cooldownUntil) {
+        console.warn(`[Spotify API] In 429 Cooldown. Skipping request. Remaining: ${Math.round((cooldownUntil - now) / 1000)}s`);
+        if (globalCache) {
+            return NextResponse.json(globalCache.data, { status: 200 });
+        }
+        if (redis) {
+            try {
+                const cachedSong = await redis.get("last_played_song");
+                if (cachedSong) {
+                    const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
+                    return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
+                }
+            } catch (e) {}
+        }
+        return NextResponse.json({ isPlaying: false, rateLimited: true }, { status: 200 });
+    }
+
+    // 2. Check if the memory cache is fresh (within CACHE_TTL_MS)
+    if (globalCache && (now - globalCache.timestamp < CACHE_TTL_MS)) {
+        return NextResponse.json(globalCache.data, { status: 200 });
+    }
+
     try {
+        console.log("Spotify Fetching Access Token...");
         const { access_token } = await getAccessToken();
+        if (!access_token) {
+            throw new Error("No access token fetched");
+        }
 
         const response = await fetch(NOW_PLAYING_ENDPOINT, {
             headers: { Authorization: `Bearer ${access_token}` },
             cache: 'no-store', // Prevent Next.js from aggressively caching the song data
         });
 
+        console.log("Spotify Currently Playing response status:", response.status);
+
+        // 3. Handle Rate Limiting (429) from Spotify
+        if (response.status === 429) {
+            console.warn(`[Spotify API] Hit 429 Rate Limit. Initiating cooldown of ${COOLDOWN_DURATION_MS / 1000}s.`);
+            cooldownUntil = now + COOLDOWN_DURATION_MS;
+
+            if (globalCache) {
+                return NextResponse.json(globalCache.data, { status: 200 });
+            }
+            if (redis) {
+                const cachedSong = await redis.get("last_played_song");
+                if (cachedSong) {
+                    const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
+                    return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
+                }
+            }
+            return NextResponse.json({ isPlaying: false, rateLimited: true }, { status: 200 });
+        }
+
         let songObj = null;
 
         if (response.status === 204 || response.status > 400) {
             // Fallback to Recently Played
+            console.log("No live track playing (or error status), checking recently played...");
             const recentRes = await fetch(RECENTLY_PLAYED_ENDPOINT, {
                 headers: { Authorization: `Bearer ${access_token}` },
                 cache: 'no-store',
             });
+            console.log("Spotify Recently Played response status:", recentRes.status);
+
+            if (recentRes.status === 429) {
+                console.warn(`[Spotify API] Hit 429 on recently played. Initiating cooldown.`);
+                cooldownUntil = now + COOLDOWN_DURATION_MS;
+                if (globalCache) {
+                    return NextResponse.json(globalCache.data, { status: 200 });
+                }
+            }
+
             if (recentRes.status === 200) {
                 const recentData = await recentRes.json();
                 if (recentData.items && recentData.items.length > 0) {
                     songObj = { item: recentData.items[0].track, is_playing: false };
+                    console.log("Spotify Fallback to recently played track:", songObj.item.name);
                 }
             }
         } else {
             const liveData = await response.json();
+            console.log("Spotify Live playing response data:", liveData.item ? liveData.item.name : "none");
             if (liveData.item) {
                 songObj = liveData;
             }
@@ -90,18 +177,25 @@ export async function GET() {
             let danceability = 0.5;
 
             if (id) {
-                try {
-                    const featuresRes = await fetch(`https://api.spotify.com/v1/audio-features/${id}`, {
-                        headers: { Authorization: `Bearer ${access_token}` },
-                    });
-                    if (featuresRes.ok) {
-                        const featuresData = await featuresRes.json();
-                        tempo = featuresData.tempo || 120;
-                        energy = featuresData.energy || 0.5;
-                        danceability = featuresData.danceability || 0.5;
+                if (featuresCache[id]) {
+                    tempo = featuresCache[id].tempo;
+                    energy = featuresCache[id].energy;
+                    danceability = featuresCache[id].danceability;
+                } else {
+                    try {
+                        const featuresRes = await fetch(`https://api.spotify.com/v1/audio-features/${id}`, {
+                            headers: { Authorization: `Bearer ${access_token}` },
+                        });
+                        if (featuresRes.ok) {
+                            const featuresData = await featuresRes.json();
+                            tempo = featuresData.tempo || 120;
+                            energy = featuresData.energy || 0.5;
+                            danceability = featuresData.danceability || 0.5;
+                            featuresCache[id] = { tempo, energy, danceability };
+                        }
+                    } catch (e) {
+                        console.error("Spotify Features Fetch Error:", e);
                     }
-                } catch (e) {
-                    console.error("Spotify Features Fetch Error:", e);
                 }
             }
 
@@ -120,14 +214,18 @@ export async function GET() {
                 danceability,
             };
 
-            // Fire and forget cache save
+            // Save to memory cache
+            globalCache = {
+                timestamp: now,
+                data: payload
+            };
+
+            // Fire and forget cache save to Redis
             try {
                 if (redis) {
                     redis.set("last_played_song", JSON.stringify(payload)).catch(e => console.error("Upstash Save Background Error:", e));
                 }
-            } catch (e) {
-                console.error("Upstash Setup Error:", e);
-            }
+            } catch (e) {}
 
             return NextResponse.json(payload, { status: 200 });
         } else {
@@ -137,7 +235,13 @@ export async function GET() {
                     const cachedSong = await redis.get("last_played_song");
                     if (cachedSong) {
                         const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
-                        return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
+                        const offlinePayload = { ...parsed, isPlaying: false, progressMs: 0 };
+                        // Save this offline payload to memory cache as well
+                        globalCache = {
+                            timestamp: now,
+                            data: offlinePayload
+                        };
+                        return NextResponse.json(offlinePayload, { status: 200 });
                     }
                 }
             } catch (dbError) {
@@ -146,6 +250,10 @@ export async function GET() {
             return NextResponse.json({ isPlaying: false }, { status: 200 });
         }
     } catch (error) {
+        console.error("Spotify API Route Catch Block:", error);
+        if (globalCache) {
+            return NextResponse.json(globalCache.data, { status: 200 });
+        }
         return NextResponse.json({ isPlaying: false }, { status: 200 });
     }
 }

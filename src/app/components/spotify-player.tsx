@@ -146,7 +146,7 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
 
     useEffect(() => {
         fetchNowPlaying();
-        const interval = setInterval(fetchNowPlaying, 2000);
+        const interval = setInterval(fetchNowPlaying, 5000);
         return () => clearInterval(interval);
     }, []);
 
