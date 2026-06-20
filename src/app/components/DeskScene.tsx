@@ -666,7 +666,15 @@ export default function DeskScene() {
       pickupSound();
       setCameraActive(true);
       setCamTilt(true);
-      setTimeout(() => openViewfinder(), 640);
+      if (cameraPermission === 'denied') {
+        // Transition to the viewfinder back face without requesting the stream automatically.
+        // This avoids a failed, non-user-gesture call in setTimeout, preventing permanent browser block.
+        setFlip(true);
+        setPhase('viewfinder');
+        setCamLabel('camera blocked');
+      } else {
+        setTimeout(() => openViewfinder(), 640);
+      }
     } else {
       openViewfinder();
     }
@@ -694,23 +702,6 @@ export default function DeskScene() {
     setFlip(true);
     setPhase('viewfinder');
     setCamLabel('starting camera…');
-
-    // 1. Check if permission is already permanently blocked in browser settings
-    if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
-      try {
-        const status = await navigator.permissions.query({ name: 'camera' as any });
-        if (status.state === 'denied') {
-          setCameraPermission('denied');
-          setCamLabel('camera blocked');
-          streamRef.current = null;
-          setRetryFailed(true);
-          setTimeout(() => setRetryFailed(false), 1500);
-          return;
-        }
-      } catch (e) {
-        // Fallback for browsers that do not support permissions query for 'camera'
-      }
-    }
 
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -2135,7 +2126,7 @@ export default function DeskScene() {
                             e.stopPropagation();
                             openViewfinder();
                           }}
-                          className="absolute inset-0 bg-[#0c0b0f] flex flex-col items-center justify-center p-3 text-center cursor-pointer select-none hover:bg-[#16141a] transition-colors animate-none"
+                          className={`absolute inset-0 bg-[#0c0b0f] flex flex-col items-center justify-center p-3 text-center cursor-pointer select-none hover:bg-[#16141a] transition-colors ${retryFailed ? 'wiggle-shake' : ''}`}
                         >
                           <Lock className="w-5 h-5 text-[#ff4b3a] mb-1.5 animate-pulse" />
                           <span className="text-[8px] font-extrabold tracking-wider text-white/90 uppercase">Camera Blocked</span>
@@ -2143,7 +2134,7 @@ export default function DeskScene() {
                             Click the lock/camera icon in your address bar to allow access.
                           </span>
                           {retryFailed ? (
-                            <span className="text-[5.5px] font-bold text-white uppercase tracking-wider bg-[#ff4b3a] px-2 py-0.5 rounded shadow-sm wiggle-shake">
+                            <span className="text-[5.5px] font-bold text-white uppercase tracking-wider bg-[#ff4b3a] px-2 py-0.5 rounded shadow-sm">
                               Still Blocked! 🔒
                             </span>
                           ) : (
@@ -2334,24 +2325,32 @@ export default function DeskScene() {
               <div className="absolute left-0 right-0 bottom-0 h-[40px] flex items-center justify-between px-[15px]">
                 <div 
                   onClick={(e) => {
-                    if (cameraPermission !== 'granted' || lcdMode !== 'live') return;
                     e.stopPropagation();
+                    if (cameraPermission === 'denied') {
+                      openViewfinder();
+                      return;
+                    }
+                    if (cameraPermission !== 'granted' || lcdMode !== 'live') return;
                     enterFullscreen();
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)] ${cameraPermission === 'granted' && lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-40 pointer-events-none'}`}
+                  className={`w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)] ${(cameraPermission === 'granted' || cameraPermission === 'denied') && lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-40 pointer-events-none'}`}
                 >
                   ⤢
                 </div>
                 
                 <div 
                   onClick={(e) => {
-                    if (cameraPermission !== 'granted' || lcdMode !== 'live') return;
                     e.stopPropagation();
+                    if (cameraPermission === 'denied') {
+                      openViewfinder();
+                      return;
+                    }
+                    if (cameraPermission !== 'granted' || lcdMode !== 'live') return;
                     capture();
                   }} 
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`w-[36px] h-[36px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] active:scale-[0.88] transition-transform ${cameraPermission === 'granted' && lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-40 pointer-events-none'}`}
+                  className={`w-[36px] h-[36px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] active:scale-[0.88] transition-transform ${(cameraPermission === 'granted' || cameraPermission === 'denied') && lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-40 pointer-events-none'}`}
                 />
                 
                 <div 

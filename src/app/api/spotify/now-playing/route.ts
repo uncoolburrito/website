@@ -36,6 +36,81 @@ let cachedAccessToken = '';
 let tokenExpiresAt = 0; // ms timestamp
 let featuresCache: Record<string, { tempo: number; energy: number; danceability: number }> = {};
 
+const FALLBACK_VIDEOS = [
+  'jfKfPfyJRdk', // Lofi Girl Hip Hop
+  '4xDzrJKXOOY', // Synthwave Radio
+  'a7PIT-oEPio', // Coffee Shop Ambient
+  '5qap5aO4i9A', // Tokyo Rain Lofi
+  'coYw-YB7EPg'  // Lofi Studio Ghibli
+];
+
+function getDeterministicFallback(query: string): string {
+  let hash = 0;
+  for (let i = 0; i < query.length; i++) {
+    hash = query.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const index = Math.abs(hash) % FALLBACK_VIDEOS.length;
+  return FALLBACK_VIDEOS[index];
+}
+
+async function resolveYoutubeVideoId(title: string, artist: string): Promise<string> {
+    const query = `${artist} ${title} official audio -live -remix -cover`;
+    const cleanQuery = query.toLowerCase().trim().replace(/\s+/g, '_');
+    const cacheKey = `youtube_search:${cleanQuery}`;
+
+    // 1. Try Redis cache lookup first
+    if (redis) {
+        try {
+            const cachedVideoId = await redis.get<string>(cacheKey);
+            if (cachedVideoId) {
+                console.log(`[Spotify API -> YouTube Cache] Hit for "${query}":`, cachedVideoId);
+                return cachedVideoId;
+            }
+        } catch (cacheError) {
+            console.error("[Spotify API -> YouTube Cache] Redis read error:", cacheError);
+        }
+    }
+
+    // 2. Query the official YouTube API
+    const apiKey = process.env.YOUTUBE_API_KEY;
+    if (!apiKey) {
+        const fallback = getDeterministicFallback(query);
+        console.warn(`[Spotify API -> YouTube] Missing YouTube API Key. Falling back: ${fallback}`);
+        return fallback;
+    }
+
+    try {
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&q=${encodeURIComponent(query)}&type=video&videoCategoryId=10&key=${apiKey}`);
+
+        if (!res.ok) {
+            const ytError = await res.text();
+            console.error(`[Spotify API -> YouTube] Search failed [${res.status}]:`, ytError);
+            return getDeterministicFallback(query);
+        }
+
+        const data = await res.json();
+        if (data.items && data.items.length > 0) {
+            const videoId = data.items[0].id.videoId;
+
+            // Cache in Redis for 30 days
+            if (redis && videoId) {
+                try {
+                    await redis.set(cacheKey, videoId, { ex: 30 * 24 * 60 * 60 });
+                    console.log(`[Spotify API -> YouTube] Cached search result for "${query}":`, videoId);
+                } catch (cacheError) {
+                    console.error("[Spotify API -> YouTube Cache] Redis write error:", cacheError);
+                }
+            }
+            return videoId;
+        }
+
+        return getDeterministicFallback(query);
+    } catch (e) {
+        console.error("[Spotify API -> YouTube] Crash during fetch:", e);
+        return getDeterministicFallback(query);
+    }
+}
+
 const getAccessToken = async () => {
     const now = Date.now();
     // Use cached access token if it's still valid (with a 1-minute buffer)
@@ -83,6 +158,10 @@ export async function GET() {
                 const cachedSong = await redis.get("last_played_song");
                 if (cachedSong) {
                     const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
+                    if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
+                        parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
+                        redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
+                    }
                     return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
                 }
             } catch (e) {}
@@ -121,6 +200,10 @@ export async function GET() {
                 const cachedSong = await redis.get("last_played_song");
                 if (cachedSong) {
                     const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
+                    if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
+                        parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
+                        redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
+                    }
                     return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
                 }
             }
@@ -199,6 +282,9 @@ export async function GET() {
                 }
             }
 
+            // Resolve YouTube Video ID server-side (handles cache/search/fallbacks)
+            const youtubeVideoId = await resolveYoutubeVideoId(title, artist);
+
             const payload = {
                 id,
                 album,
@@ -212,6 +298,7 @@ export async function GET() {
                 tempo,
                 energy,
                 danceability,
+                youtubeVideoId,
             };
 
             // Save to memory cache
@@ -235,6 +322,10 @@ export async function GET() {
                     const cachedSong = await redis.get("last_played_song");
                     if (cachedSong) {
                         const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
+                        if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
+                            parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
+                            redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
+                        }
                         const offlinePayload = { ...parsed, isPlaying: false, progressMs: 0 };
                         // Save this offline payload to memory cache as well
                         globalCache = {

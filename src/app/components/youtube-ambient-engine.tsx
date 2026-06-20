@@ -10,6 +10,7 @@ interface SpotifyData {
     artist?: string;
     progressMs?: number;
     durationMs?: number;
+    youtubeVideoId?: string;
 }
 
 declare global {
@@ -25,13 +26,11 @@ export default function YouTubeAmbientEngine() {
     const [videoId, setVideoId] = useState<string | null>(null);
     const [isPlayingAudio, setIsPlayingAudio] = useState(false);
     const [isReady, setIsReady] = useState(false);
-    const [hasError, setHasError] = useState(false);
 
     const containerRef = useRef<HTMLDivElement>(null);
     const playerRef = useRef<any>(null);
     const intervalRef = useRef<NodeJS.Timeout | null>(null);
     const fadeIntervalRef = useRef<NodeJS.Timeout | null>(null);
-    const lastTrackSearched = useRef<string | null>(null);
 
     // Sync portal node continuously so it handles routes seamlessly
     useEffect(() => {
@@ -58,13 +57,8 @@ export default function YouTubeAmbientEngine() {
                         data.progressMs += latency;
                     }
 
-                    // Fetch YouTube video even if offline, based on the last played song
-                    if (data.title && data.artist) {
-                        const trackKey = `${data.title}-${data.artist}`;
-                        if (lastTrackSearched.current !== trackKey) {
-                            lastTrackSearched.current = trackKey;
-                            fetchYouTubeVideo(data.title, data.artist);
-                        }
+                    if (data.youtubeVideoId) {
+                        setVideoId(data.youtubeVideoId);
                     }
                     return data;
                 });
@@ -77,23 +71,6 @@ export default function YouTubeAmbientEngine() {
         intervalRef.current = setInterval(fetchNowPlaying, 5000); // 5 sec background polling minimum
         return () => clearInterval(intervalRef.current!);
     }, []);
-
-    const fetchYouTubeVideo = async (title: string, artist: string) => {
-        try {
-            setHasError(false);
-            const res = await fetch(`/api/youtube/search?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`);
-            if (!res.ok) throw new Error("API Failure");
-            const data = await res.json();
-            if (data.videoId) {
-                setVideoId(data.videoId);
-            } else {
-                setHasError(true);
-            }
-        } catch (e) {
-            console.error("YouTube search failed", e);
-            setHasError(true);
-        }
-    };
 
     // Load YouTube IFrame API
     useEffect(() => {
