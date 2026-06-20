@@ -26,7 +26,11 @@ interface EnrichedAircraftInfo {
     settings?: AircraftSettings;
 }
 
-export default function LastOverhead() {
+interface LastOverheadProps {
+    onPlaybackChange?: (isLive: boolean) => void;
+}
+
+export default function LastOverhead({ onPlaybackChange }: LastOverheadProps) {
     const [data, setData] = useState<EnrichedAircraftInfo | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [timeAgo, setTimeAgo] = useState<string>("");
@@ -114,6 +118,12 @@ export default function LastOverhead() {
             state = "recent";
         }
     }
+
+    useEffect(() => {
+        if (onPlaybackChange) {
+            onPlaybackChange(state === "live");
+        }
+    }, [state, onPlaybackChange]);
 
     // Format altitude presentation
     const formattedAltitude = typeof altitudeFt === "number"

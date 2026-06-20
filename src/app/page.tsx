@@ -9,6 +9,7 @@ import LastOverhead from "./components/last-overhead";
 
 export default function Home() {
   const [isPlaying, setIsPlaying] = useState<boolean | null>(null);
+  const [isOverhead, setIsOverhead] = useState<boolean | null>(null);
 
   const containerVariants: Variants = {
     hidden: { opacity: 0 },
@@ -55,16 +56,20 @@ export default function Home() {
           i do things. some main quests, mostly side quests.
         </motion.p>
 
-        <motion.p
-          variants={itemVariants}
-          className={`text-lg sm:text-xl text-foreground/80 font-medium max-w-xl mt-4 transition-opacity duration-300 ${isPlaying === null ? 'opacity-0' : 'opacity-100'}`}
-        >
-          {isPlaying ? "what i'm listening to rn" : "i last listened to:"}
-        </motion.p>
+        <motion.div variants={itemVariants} className="mt-4 flex flex-col sm:flex-row gap-8 sm:gap-6 items-start sm:items-stretch">
+          <div className="flex flex-col gap-2 w-full sm:w-auto">
+            <span className={`text-lg sm:text-xl text-foreground/80 font-medium transition-opacity duration-300 ${isPlaying === null ? 'opacity-0' : 'opacity-100'}`}>
+              {isPlaying ? "what i'm listening to rn" : "i last listened to:"}
+            </span>
+            <SpotifyPlayer onPlaybackChange={setIsPlaying} />
+          </div>
 
-        <motion.div variants={itemVariants} className="mt-2 flex flex-col sm:flex-row gap-4 items-start sm:items-stretch">
-          <SpotifyPlayer onPlaybackChange={setIsPlaying} />
-          <LastOverhead />
+          <div className="flex flex-col gap-2 w-full sm:w-auto">
+            <span className={`text-lg sm:text-xl text-foreground/80 font-medium transition-opacity duration-300 ${isOverhead === null ? 'opacity-0' : 'opacity-100'}`}>
+              {isOverhead ? "what's flying above me rn" : "the last plane that passed by"}
+            </span>
+            <LastOverhead onPlaybackChange={setIsOverhead} />
+          </div>
         </motion.div>
       </motion.section>
 
