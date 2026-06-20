@@ -34,6 +34,12 @@ export default function LastOverhead({ onPlaybackChange }: LastOverheadProps) {
     const [data, setData] = useState<EnrichedAircraftInfo | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [timeAgo, setTimeAgo] = useState<string>("");
+    const [imageError, setImageError] = useState(false);
+
+    // Reset image error when the photoUrl changes (e.g. on new aircraft detected)
+    useEffect(() => {
+        setImageError(false);
+    }, [data?.photoUrl]);
 
     const fetchLastOverhead = async () => {
         try {
@@ -176,11 +182,12 @@ export default function LastOverhead({ onPlaybackChange }: LastOverheadProps) {
             <div className="relative w-12 h-12 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.2)] shrink-0 bg-zinc-900 border border-white/10 overflow-hidden">
                 <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-transparent via-white/5 to-transparent pointer-events-none z-10" />
                 
-                {!isIdle && photoUrl ? (
+                {!isIdle && photoUrl && !imageError ? (
                     <img
                         src={photoUrl}
                         alt="Aircraft photo"
                         className="absolute inset-0 w-full h-full object-cover rounded-full"
+                        onError={() => setImageError(true)}
                     />
                 ) : (
                     <Plane
