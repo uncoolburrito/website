@@ -2,7 +2,32 @@
 
 import { useEffect, useRef, useState, JSX } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Share2, Lock } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+
+const mockPolaroidsData = [
+  {
+    id: "p1",
+    url: "/mock1.png",
+    caption: "cozy afternoon desk vibes...",
+    timestamp: "2 min ago",
+    author: "stranger_45",
+  },
+  {
+    id: "p2",
+    url: "/mock2.png",
+    caption: "watching the rain in London.",
+    timestamp: "1 hr ago",
+    author: "lucid_dreamer",
+  },
+  {
+    id: "p3",
+    url: "/mock3.png",
+    caption: "vinyl and warm spotlights",
+    timestamp: "3 hrs ago",
+    author: "analog_soul",
+  },
+];
 
 interface SpotifyData {
   id?: string;
@@ -47,8 +72,9 @@ interface PhotoModel {
   tx: number;
   ty: number;
   trot: number;
-  mode: 'print' | 'settle' | 'fling' | 'drag' | 'rest';
+  mode: 'print' | 'throw' | 'settle' | 'fling' | 'drag' | 'rest';
   printT: number;
+  throwT?: number;
   printDur: number;
   develop: number;
   shake: number;
@@ -80,6 +106,64 @@ export default function DeskScene() {
   const [camPos, setCamPos] = useState({ x: 0, y: 0 });
   const [isCamDragging, setIsCamDragging] = useState(false);
   const camDragStartRef = useRef({ startX: 0, startY: 0, posX: 0, posY: 0 });
+
+  // Custom states for switches, views, and consent flow
+  const [lcdMode, setLcdMode] = useState<'live' | 'gallery'>('live');
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [galleryPhotos, setGalleryPhotos] = useState(mockPolaroidsData);
+  const [isConsentOpen, setIsConsentOpen] = useState(false);
+  const [consentPhoto, setConsentPhoto] = useState<PhotoModel | null>(null);
+  const [simulatedStatus, setSimulatedStatus] = useState<string | null>(null);
+
+  const triggerConsent = (m: PhotoModel) => {
+    setConsentPhoto(m);
+    setIsConsentOpen(true);
+  };
+
+  const handlePublishConsent = async (agree: boolean) => {
+    setIsConsentOpen(false);
+    if (!consentPhoto) return;
+    
+    if (agree) {
+      setSimulatedStatus("published");
+      
+      const newPolaroid = {
+        url: consentPhoto.img.src,
+        caption: consentPhoto.captionText || "my polaroid shot",
+        author: `stranger_${Math.floor(10 + Math.random() * 90)}`
+      };
+
+      try {
+        const res = await fetch("/api/polaroids", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(newPolaroid)
+        });
+        if (res.ok) {
+          const savedPhoto = await res.json();
+          setGalleryPhotos(prev => [savedPhoto, ...prev]);
+          setGalleryIndex(0);
+        }
+      } catch (e) {
+        console.error("Failed to publish polaroid to community:", e);
+      }
+      
+      setTimeout(() => setSimulatedStatus(null), 4000);
+    } else {
+      setSimulatedStatus("private");
+      setTimeout(() => setSimulatedStatus(null), 4000);
+    }
+  };
+
+  const printAllGallery = () => {
+    galleryPhotos.forEach((photo, idx) => {
+      setTimeout(() => {
+        spawnPhoto(photo.url, false, 800, photo.caption, true);
+      }, idx * 250);
+    });
+  };
 
   const onCamPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!cameraActive) return;
@@ -121,6 +205,24 @@ export default function DeskScene() {
     handleResize();
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Fetch community polaroids from Redis on mount
+  useEffect(() => {
+    const fetchPhotos = async () => {
+      try {
+        const res = await fetch("/api/polaroids");
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setGalleryPhotos(data);
+          }
+        }
+      } catch (e) {
+        console.error("Failed to fetch community polaroids:", e);
+      }
+    };
+    fetchPhotos();
   }, []);
   
   // Spotify Poll State
@@ -334,6 +436,14 @@ export default function DeskScene() {
     thunk(120, 0.08, 0.4, t + 0.07);
   };
 
+  const clickSound = () => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noiseBurst(0.015, 3200, 1.5, 0.15, t);
+    thunk(600, 0.02, 0.12, t);
+  };
+
   const printSound = (dur: number) => {
     const ctx = ensureAudio();
     if (!ctx) return;
@@ -373,6 +483,50 @@ export default function DeskScene() {
 
     for (let x = 0.1; x < dur - 0.2; x += 0.12 + Math.random() * 0.05) {
       noiseBurst(0.014, 2800 + Math.random() * 900, 2.2, 0.045, t + x);
+    }
+  };
+
+  const quickPrintSound = (dur: number) => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.02;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(90, t);
+    o.frequency.linearRampToValueAtTime(140, t + 0.15);
+    o.frequency.linearRampToValueAtTime(120, t + dur - 0.15);
+    o.frequency.linearRampToValueAtTime(75, t + dur);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 55;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 12;
+    lfo.connect(lfoG);
+    lfoG.connect(o.frequency);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 550;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.05);
+    g.gain.setValueAtTime(0.09, t + dur - 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    o.connect(lp);
+    lp.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + dur);
+    lfo.stop(t + dur);
+
+    thunk(480, 0.02, 0.12, t + dur);
+
+    for (let x = 0.05; x < dur - 0.1; x += 0.08) {
+      noiseBurst(0.008, 3500 + Math.random() * 1200, 2.5, 0.035, t + x);
     }
   };
 
@@ -746,6 +900,14 @@ export default function DeskScene() {
     };
   }, [playing, spotifyData]);
 
+  // Re-attach camera stream to video tag when switching back to LIVE mode
+  useEffect(() => {
+    if (lcdMode === 'live' && phase === 'viewfinder' && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [lcdMode, phase]);
+
   useEffect(() => {
     return () => {
       stopStream();
@@ -1004,7 +1166,7 @@ export default function DeskScene() {
     } catch (e) {}
   };
 
-  const spawnPhoto = (url: string, fromCapture?: boolean) => {
+  const spawnPhoto = (url: string, fromCapture?: boolean, customDuration?: number, customCaption?: string, isPreUploaded?: boolean) => {
     if (typeof document === 'undefined') return;
     const isMobile = window.innerWidth < 720;
     const W = isMobile ? 150 : 196;
@@ -1045,15 +1207,60 @@ export default function DeskScene() {
     
     const tools = document.createElement('div');
     tools.style.cssText = `position:absolute;top:6px;right:6px;display:flex;gap:5px;opacity:0;transition:opacity .2s`;
+    
     const dl = document.createElement('div');
     dl.title = 'download';
-    dl.textContent = '↓';
-    dl.style.cssText = `width:26px;height:26px;border-radius:50%;background:rgba(20,18,22,.78);color:#fbf8f1;display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer`;
+    dl.style.cssText = `width:26px;height:26px;border-radius:13px;background:rgba(20,18,22,.85);color:#fbf8f1;display:flex;align-items:center;padding:0 8px;font-size:12px;cursor:pointer;overflow:hidden;white-space:nowrap;transition:width 0.2s cubic-bezier(0.4, 0, 0.2, 1);font-family:sans-serif;font-weight:bold;gap:4px`;
+    
+    const dlIcon = document.createElement('span');
+    dlIcon.textContent = '↓';
+    dlIcon.style.cssText = `font-size:14px;width:10px;display:flex;justify-content:center;align-items:center`;
+    dl.appendChild(dlIcon);
+    
+    const dlText = document.createElement('span');
+    dlText.textContent = 'download';
+    dlText.style.cssText = `opacity:0;transition:opacity 0.12s;font-size:8px;text-transform:uppercase;letter-spacing:0.5px`;
+    dl.appendChild(dlText);
+
+    dl.addEventListener('mouseenter', () => {
+      dl.style.width = '84px';
+      dlText.style.opacity = '1';
+    });
+    dl.addEventListener('mouseleave', () => {
+      dl.style.width = '26px';
+      dlText.style.opacity = '0';
+    });
     tools.appendChild(dl);
+    
+    const sh = document.createElement('div');
+    sh.title = 'share to community';
+    sh.style.cssText = `width:26px;height:26px;border-radius:13px;background:rgba(192,132,252,.85);color:#fbf8f1;display:flex;align-items:center;padding:0 8px;font-size:12px;cursor:pointer;overflow:hidden;white-space:nowrap;transition:width 0.2s cubic-bezier(0.4, 0, 0.2, 1);font-family:sans-serif;font-weight:bold;gap:4px`;
+    
+    const shIcon = document.createElement('span');
+    shIcon.textContent = '↑';
+    shIcon.style.cssText = `font-size:14px;width:10px;display:flex;justify-content:center;align-items:center`;
+    sh.appendChild(shIcon);
+    
+    const shText = document.createElement('span');
+    shText.textContent = 'upload';
+    shText.style.cssText = `opacity:0;transition:opacity 0.12s;font-size:8px;text-transform:uppercase;letter-spacing:0.5px`;
+    sh.appendChild(shText);
+
+    sh.addEventListener('mouseenter', () => {
+      sh.style.width = '72px';
+      shText.style.opacity = '1';
+    });
+    sh.addEventListener('mouseleave', () => {
+      sh.style.width = '26px';
+      shText.style.opacity = '0';
+    });
+    tools.appendChild(sh);
     
     el.appendChild(wrap);
     el.appendChild(cap);
-    el.appendChild(tools);
+    if (!isPreUploaded) {
+      el.appendChild(tools);
+    }
 
     const roomH = PH + 80;
     el.style.top = 'auto';
@@ -1092,15 +1299,19 @@ export default function DeskScene() {
       trot: 0,
       mode: 'print',
       printT: 0,
-      printDur: 3400,
+      printDur: customDuration || 3400,
       develop: 0,
       shake: 0,
       seed: Math.random() * 997,
-      captionText: '',
+      captionText: customCaption || '',
       fromCapture: !!fromCapture
     };
     
     photosRef.current.push(model);
+
+    if (customCaption) {
+      renderCaption(model);
+    }
 
     cap.addEventListener('pointerdown', e => e.stopPropagation());
     cap.addEventListener('focus', () => {
@@ -1123,6 +1334,10 @@ export default function DeskScene() {
       e.stopPropagation();
       downloadPhoto(model);
     });
+    sh.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      triggerConsent(model);
+    });
     el.addEventListener('mouseenter', () => {
       tools.style.opacity = '1';
     });
@@ -1131,7 +1346,11 @@ export default function DeskScene() {
     });
 
     bindDrag(model);
-    printSound(model.printDur / 1000);
+    if (customDuration && customDuration < 2000) {
+      quickPrintSound(model.printDur / 1000);
+    } else {
+      printSound(model.printDur / 1000);
+    }
     setHasPhotos(true);
     ensureLoop();
   };
@@ -1164,8 +1383,10 @@ export default function DeskScene() {
   };
 
   const finishPrint = (m: PhotoModel) => {
-    const sx = m.slotX;
-    const sy = m.slotTopY - m.PH;
+    const sceneRect = sceneRef.current ? sceneRef.current.getBoundingClientRect() : { left: 0, top: 0 };
+    const sx = m.slotX - sceneRect.left;
+    const sy = m.slotTopY - m.PH - sceneRect.top;
+    
     if (m.clip && m.clip.parentNode) {
       m.clip.parentNode.removeChild(m.clip);
     }
@@ -1187,13 +1408,29 @@ export default function DeskScene() {
     const targetX = isMobile ? cWidth * 0.5 : cWidth * 0.5 - 200;
     const targetY = isMobile ? cHeight - m.PH - 220 : cHeight - m.PH - 75;
     
-    m.tx = Math.min(cWidth - m.W - 14, Math.max(14, targetX - m.W * 0.5 + (Math.random() - 0.5) * 50));
-    m.ty = Math.min(cHeight - m.PH - 14, Math.max(14, targetY + (Math.random() - 0.5) * 30));
-    m.trot = (Math.random() - 0.5) * 11;
-    m.mode = 'settle';
-    m.vx = 0;
-    m.vy = 0;
-    m.vr = (Math.random() - 0.5) * 1.2;
+    const isFastPrint = m.printDur < 2000;
+    if (isFastPrint) {
+      // Scatter throughout the whole width and height of the homepage desk scene
+      m.tx = Math.random() * (cWidth - m.W - 28) + 14;
+      m.ty = Math.random() * (cHeight - m.PH - 28) + 14;
+      m.trot = (Math.random() - 0.5) * 50; // wider rotation angles (-25 to 25 deg)
+      
+      // Eject upwards and spread out horizontally (like throwing papers!)
+      m.vx = (Math.random() - 0.5) * 16; // horizontal spread (-8 to +8)
+      m.vy = -18 - Math.random() * 8;    // strong upward velocity (-18 to -26)
+      m.vr = (Math.random() - 0.5) * 15; // spinning momentum
+    } else {
+      m.tx = Math.min(cWidth - m.W - 14, Math.max(14, targetX - m.W * 0.5 + (Math.random() - 0.5) * 50));
+      m.ty = Math.min(cHeight - m.PH - 14, Math.max(14, targetY + (Math.random() - 0.5) * 30));
+      m.trot = (Math.random() - 0.5) * 11;
+      
+      // Gentle upward pop and settle near camera
+      m.vx = (Math.random() - 0.5) * 3;
+      m.vy = -6 - Math.random() * 3;     // gentle upward pop
+      m.vr = (Math.random() - 0.5) * 1.5;
+    }
+    m.mode = 'throw';
+    m.throwT = 0;
     bringFront(m);
     thunk(66, 0.13, 0.28);
     
@@ -1229,6 +1466,28 @@ export default function DeskScene() {
         const e = 1 - Math.pow(1 - p, 2.6);
         m.el.style.transform = `translateY(${(m.PH * (1 - e)).toFixed(2)}px)`;
         if (p >= 1) finishPrint(m);
+        active = true;
+      } else if (m.mode === 'throw') {
+        m.throwT = (m.throwT || 0) + dt;
+        
+        // Constant downward gravity acceleration
+        const gravity = 0.55;
+        m.vy += gravity * f;
+        
+        // Air resistance damping
+        m.vx *= Math.pow(0.97, f);
+        m.vy *= Math.pow(0.97, f);
+        m.vr *= Math.pow(0.95, f);
+        
+        m.x += m.vx * f;
+        m.y += m.vy * f;
+        m.rot += m.vr * f;
+        
+        m.el.style.transform = `translate(${m.x}px,${m.y}px) rotate(${m.rot}deg)`;
+        
+        if (m.throwT >= 600) {
+          m.mode = 'settle';
+        }
         active = true;
       } else if (m.mode === 'settle') {
         const k = 0.05;
@@ -1626,82 +1885,212 @@ export default function DeskScene() {
                 overflow: 'hidden'
               }}
             >
-              <div className="absolute top-[11px] left-3 right-3 h-[115px] rounded-lg bg-[#0a0a0e] p-[5px] shadow-[inset_0_2px_9px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] border border-black/50" style={{ left: '12px', right: '12px' }}>
+              <div className="absolute top-[11px] left-3 right-3 h-[102px] rounded-lg bg-[#0a0a0e] p-[5px] shadow-[inset_0_2px_9px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] border border-black/50" style={{ left: '12px', right: '12px' }}>
                 <div className="relative w-full h-full rounded-[3px] overflow-hidden bg-[#05050a]">
-                  <video ref={videoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
-                  <div ref={flashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
-                  <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-white/10 via-transparent to-black/24" />
-                  <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.13)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-40" />
-                  <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_20px_rgba(0,0,0,0.65)]" />
                   
-                  {/* REC indicator */}
-                  <div className="absolute top-[6px] left-[7px] flex items-center gap-[4px]">
-                    <div className="w-[6px] h-[6px] rounded-full bg-[#ff4b3a] shadow-[0_0_6px_rgba(255,75,58,0.9)] animate-[recBlink_1.4s_steps(1)_infinite]" />
-                    <span className="text-[8px] font-bold tracking-wider text-white/85">REC</span>
-                  </div>
-                  
-                  {/* Flip button in top-right */}
-                  <div 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      flipCamera();
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    className="absolute top-[6px] right-[8px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
-                  >
-                    ⇄ FLIP
-                  </div>
-                  
-                  {/* Mode selector: Color / B&W */}
-                  <div 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsBW(prev => !prev);
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    className="absolute bottom-[6px] left-[7px] flex items-center gap-[4px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
-                  >
-                    <span className={isBW ? "text-white/45" : "text-[#54b85a]"}>COLOR</span>
-                    <span className="text-white/30">/</span>
-                    <span className={isBW ? "text-[#ff6f58]" : "text-white/45"}>B&W</span>
-                  </div>
+                  {/* Mode 1: Live Viewfinder */}
+                  {lcdMode === 'live' && (
+                    <>
+                      <video ref={videoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
+                      <div ref={flashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
+                      <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-white/10 via-transparent to-black/24" />
+                      <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.13)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-40" />
+                      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_20px_rgba(0,0,0,0.65)]" />
+                      
+                      {/* REC indicator */}
+                      <div className="absolute top-[6px] left-[7px] flex items-center gap-[4px]">
+                        <div className="w-[6px] h-[6px] rounded-full bg-[#ff4b3a] shadow-[0_0_6px_rgba(255,75,58,0.9)] animate-[recBlink_1.4s_steps(1)_infinite]" />
+                        <span className="text-[8px] font-bold tracking-wider text-white/85">REC</span>
+                      </div>
+                      
+                      {/* Flip button in top-right */}
+                      <div 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          flipCamera();
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute top-[6px] right-[8px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
+                      >
+                        ⇄ FLIP
+                      </div>
+                      
+                      {/* Mode selector: Color / B&W */}
+                      <div 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsBW(prev => !prev);
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute bottom-[6px] left-[7px] flex items-center gap-[4px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
+                      >
+                        <span className={isBW ? "text-white/45" : "text-[#54b85a]"}>COLOR</span>
+                        <span className="text-white/30">/</span>
+                        <span className={isBW ? "text-[#ff6f58]" : "text-white/45"}>B&W</span>
+                      </div>
 
-                  {/* Demo label if applicable */}
-                  {camLabel.includes('demo') && (
-                    <div className="absolute bottom-[6px] right-[8px] text-[8px] font-bold text-white/40 tracking-wider">
-                      DEMO
+                      {/* Demo label if applicable */}
+                      {camLabel.includes('demo') && (
+                        <div className="absolute bottom-[6px] right-[8px] text-[8px] font-bold text-white/40 tracking-wider">
+                          DEMO
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Mode 2: Gallery Carousel */}
+                  {lcdMode === 'gallery' && (
+                    <div className="absolute inset-0 bg-[#0e0d12] text-white">
+                      {/* Fullscreen Background Image */}
+                      <img 
+                        src={galleryPhotos[galleryIndex].url} 
+                        alt="" 
+                        className="absolute inset-0 w-full h-full object-cover" 
+                      />
+                      
+                      {/* Dark gradient overlay for caption readability */}
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-1.5 pt-4 flex flex-col gap-0.5 select-none text-left">
+                        <span className="text-[7.5px] font-semibold text-white tracking-wide truncate">
+                          @{galleryPhotos[galleryIndex].author} • <span className="opacity-60 text-[6.5px]">{galleryPhotos[galleryIndex].timestamp}</span>
+                        </span>
+                        <span className="text-[8px] italic text-[#f3e8ff] leading-tight line-clamp-2">
+                          "{galleryPhotos[galleryIndex].caption}"
+                        </span>
+                      </div>
+
+                      {/* Header overlay */}
+                      <div className="absolute top-1.5 left-1.5 bg-black/60 backdrop-blur-sm px-1.5 py-0.5 rounded text-[5.5px] font-bold text-[#c084fc] border border-[#c084fc]/20 select-none">
+                        GALLERY {galleryIndex + 1}/{galleryPhotos.length}
+                      </div>
+
+                      {/* Print button overlay */}
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          printAllGallery();
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute top-1.5 right-1.5 bg-black/85 backdrop-blur-sm px-1.5 py-0.5 rounded text-[5.5px] font-bold text-[#e7a3e6] border border-[#e7a3e6]/30 hover:bg-[#e7a3e6]/20 hover:text-white transition-all active:scale-95 cursor-pointer flex items-center gap-0.5 z-10 animate-pulse"
+                      >
+                        🖨️ PRINT ALL
+                      </button>
+
+                      {/* Interactive next/prev overlays on left & right sides of LCD */}
+                      <div 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setGalleryIndex(prev => (prev > 0 ? prev - 1 : galleryPhotos.length - 1));
+                          clickSound();
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center bg-gradient-to-r from-black/35 to-transparent cursor-pointer opacity-70 hover:opacity-100 transition-opacity duration-200"
+                      >
+                        <span className="text-[8px] text-white/95">◀</span>
+                      </div>
+                      
+                      <div 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setGalleryIndex(prev => (prev < galleryPhotos.length - 1 ? prev + 1 : 0));
+                          clickSound();
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute right-0 top-0 bottom-0 w-6 flex items-center justify-center bg-gradient-to-l from-black/35 to-transparent cursor-pointer opacity-70 hover:opacity-100 transition-opacity duration-200"
+                      >
+                        <span className="text-[8px] text-white/95">▶</span>
+                      </div>
                     </div>
                   )}
                 </div>
               </div>
+
+              {/* Custom Physical Toggle Switch (LIVE / GALLERY) */}
+              <div 
+                className="absolute bottom-[44px] left-[15px] right-[15px] h-[18px] flex items-center justify-center gap-3.5 z-30 select-none"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span 
+                  onClick={() => { setLcdMode('live'); clickSound(); }}
+                  className="text-[6.5px] font-extrabold font-mono transition-colors duration-150 cursor-pointer"
+                  style={{ color: lcdMode === 'live' ? '#e0503a' : '#65615a' }}
+                >
+                  LIVE
+                </span>
+
+                {/* Slider Track */}
+                <div 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLcdMode(prev => prev === 'live' ? 'gallery' : 'live');
+                    clickSound();
+                  }}
+                  style={{
+                    width: '36px',
+                    height: '10px',
+                    background: '#121115',
+                    borderRadius: '5px',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.8)',
+                    position: 'relative',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {/* Sliding Knob */}
+                  <div 
+                    style={{
+                      width: '14px',
+                      height: '8px',
+                      background: 'linear-gradient(#ece6d8, #cdc4af)',
+                      borderRadius: '4px',
+                      border: '1.5px solid #16151a',
+                      boxShadow: '0 1px 2.5px rgba(0,0,0,0.65)',
+                      position: 'absolute',
+                      top: '0px',
+                      left: lcdMode === 'live' ? '1px' : '19px',
+                      transition: 'left 0.18s cubic-bezier(0.25, 1, 0.5, 1)',
+                    }}
+                  />
+                </div>
+
+                <span 
+                  onClick={() => { setLcdMode('gallery'); clickSound(); }}
+                  className="text-[6.5px] font-extrabold font-mono transition-colors duration-150 cursor-pointer"
+                  style={{ color: lcdMode === 'gallery' ? '#9c66d9' : '#65615a' }}
+                >
+                  GALLERY
+                </span>
+              </div>
               
               {/* Back Face Button deck */}
-              <div className="absolute left-0 right-0 bottom-0 h-12 flex items-center justify-between px-[15px]">
+              <div className="absolute left-0 right-0 bottom-0 h-11 flex items-center justify-between px-[15px]">
                 <div 
                   onClick={(e) => {
                     e.stopPropagation();
                     enterFullscreen();
                   }} 
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="w-[31px] h-[31px] rounded-[7px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[15px] font-bold cursor-pointer active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                  className="w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold cursor-pointer active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)]"
                 >
                   ⤢
                 </div>
+                
                 <div 
                   onClick={(e) => {
                     e.stopPropagation();
                     capture();
                   }} 
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="w-[40px] h-[40px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] cursor-pointer active:scale-[0.88] transition-transform" 
+                  className={`w-[36px] h-[36px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] active:scale-[0.88] transition-transform ${lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-50'}`}
                 />
+                
                 <div 
                   onClick={(e) => {
                     e.stopPropagation();
                     closeViewfinder();
                   }} 
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="w-[31px] h-[31px] rounded-[7px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold cursor-pointer active:translate-y-[1.5px]"
+                  className="w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[11px] font-bold cursor-pointer active:translate-y-[1.5px]"
                 >
                   ✕
                 </div>
@@ -1767,6 +2156,95 @@ export default function DeskScene() {
       )}
 
 
+
+      {/* Consent Flow Modal Dialog */}
+      <AnimatePresence>
+        {isConsentOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsConsentOpen(false)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            />
+            
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 15 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 15 }}
+              transition={{ type: "spring", duration: 0.4 }}
+              className="bg-zinc-900/95 border border-white/10 p-6 rounded-[28px] max-w-sm w-full flex flex-col gap-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-10 text-center"
+            >
+              <div className="mx-auto w-12 h-12 rounded-full bg-[#c084fc]/10 border border-[#c084fc]/20 flex items-center justify-center text-[#c084fc]">
+                <Share2 className="w-5 h-5" />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <h3 className="text-lg font-bold text-white leading-tight">
+                  Pin to Public Desk?
+                </h3>
+                <p className="text-xs text-zinc-400 leading-relaxed text-left">
+                  This will publish your polaroid to the community gallery, letting other visitors view it right on the camera's display panel.
+                </p>
+                <div className="bg-white/5 p-3 rounded-xl border border-white/5 text-[10px] text-zinc-450 leading-relaxed text-left flex gap-2 mt-2">
+                  <Lock className="w-3.5 h-3.5 text-[#c084fc] shrink-0 mt-0.5" />
+                  <span>
+                    Only the photo and the caption you wrote are public. All other shots remain stored privately on your device.
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => handlePublishConsent(true)}
+                  className="w-full bg-[#c084fc] hover:bg-[#b074ec] text-black font-semibold py-2.5 rounded-xl transition-colors cursor-pointer text-sm"
+                >
+                  Yes, Publish to Desk
+                </button>
+                <button
+                  onClick={() => handlePublishConsent(false)}
+                  className="w-full bg-zinc-800 hover:bg-zinc-700 text-zinc-350 font-semibold py-2.5 rounded-xl transition-colors cursor-pointer text-sm"
+                >
+                  Keep Private
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Simulated Upload Status Toasts */}
+      <AnimatePresence>
+        {simulatedStatus === "published" && (
+          <motion.div
+            initial={{ opacity: 0, y: -20, x: 20 }}
+            animate={{ opacity: 1, y: 0, x: 0 }}
+            exit={{ opacity: 0, y: -20, x: 20 }}
+            className="fixed top-24 right-6 z-[80] bg-emerald-950/95 border border-emerald-500/25 p-4 rounded-2xl text-xs text-emerald-400 max-w-sm flex items-center gap-3 shadow-2xl backdrop-blur-md"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <div className="text-left">
+              <strong className="block text-white mb-0.5">Success! Upload simulated.</strong>
+              Your polaroid is now added to the Community Gallery. Switch the camera to "GALLERY" mode to see it in the LCD!
+            </div>
+          </motion.div>
+        )}
+        {simulatedStatus === "private" && (
+          <motion.div
+            initial={{ opacity: 0, y: -20, x: 20 }}
+            animate={{ opacity: 1, y: 0, x: 0 }}
+            exit={{ opacity: 0, y: -20, x: 20 }}
+            className="fixed top-24 right-6 z-[80] bg-zinc-900/95 border border-white/10 p-4 rounded-2xl text-xs text-zinc-300 max-w-sm flex items-center gap-3 shadow-2xl backdrop-blur-md"
+          >
+            <span className="w-2 h-2 rounded-full bg-zinc-500" />
+            <div className="text-left">
+              <strong className="block text-white mb-0.5">Saved Privately.</strong>
+              Photo is stored only on your local device.
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 10. Global Custom CSS Animations in style tag */}
       <style dangerouslySetInnerHTML={{

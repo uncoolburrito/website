@@ -1,4 +1,15 @@
 import { NextResponse } from 'next/server';
+import { Redis } from '@upstash/redis';
+
+const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+
+const redis = (redisUrl && redisToken)
+  ? new Redis({
+      url: redisUrl,
+      token: redisToken,
+    })
+  : null;
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +23,26 @@ export async function GET(request: Request) {
     }
 
     const query = `${artist} ${title} official audio -live -remix -cover`;
+    const cleanQuery = query.toLowerCase().trim().replace(/\s+/g, '_');
+    const cacheKey = `youtube_search:${cleanQuery}`;
+
+    // 1. Try fetching from Redis cache first
+    if (redis) {
+        try {
+            const cachedVideoId = await redis.get<string>(cacheKey);
+            if (cachedVideoId) {
+                console.log(`[YouTube Search API] Cache Hit for "${query}":`, cachedVideoId);
+                return NextResponse.json({ videoId: cachedVideoId }, {
+                    headers: {
+                        'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=172800'
+                    }
+                });
+            }
+        } catch (cacheError) {
+            console.error("[YouTube Search API] Redis read error:", cacheError);
+        }
+    }
+
     const apiKey = process.env.YOUTUBE_API_KEY;
 
     if (!apiKey) {
@@ -31,7 +62,19 @@ export async function GET(request: Request) {
         const data = await res.json();
 
         if (data.items && data.items.length > 0) {
-            return NextResponse.json({ videoId: data.items[0].id.videoId }, {
+            const videoId = data.items[0].id.videoId;
+
+            // Save to Redis Cache (expire in 30 days)
+            if (redis && videoId) {
+                try {
+                    await redis.set(cacheKey, videoId, { ex: 30 * 24 * 60 * 60 });
+                    console.log(`[YouTube Search API] Cached videoId for "${query}"`);
+                } catch (cacheError) {
+                    console.error("[YouTube Search API] Redis write error:", cacheError);
+                }
+            }
+
+            return NextResponse.json({ videoId }, {
                 headers: {
                     'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=1200'
                 }
