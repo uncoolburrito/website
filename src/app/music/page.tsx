@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, Variants } from "framer-motion";
 import SpotifyPlayer from "../components/spotify-player";
+import LastOverhead from "../components/last-overhead";
 
 export default function MusicPage() {
     const [isPlaying, setIsPlaying] = useState<boolean | null>(null);
@@ -51,8 +52,9 @@ export default function MusicPage() {
                     {isPlaying ? "what i'm listening to rn" : "i last listened to:"}
                 </motion.p>
 
-                <motion.div variants={itemVariants} className="mt-2">
+                <motion.div variants={itemVariants} className="mt-2 flex flex-col sm:flex-row gap-4 items-start sm:items-stretch">
                     <SpotifyPlayer onPlaybackChange={setIsPlaying} />
+                    <LastOverhead />
                 </motion.div>
             </motion.section>
 

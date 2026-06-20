@@ -5,6 +5,7 @@ import { motion, Variants } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import SpotifyPlayer from "./components/spotify-player";
 import DeskScene from "./components/DeskScene";
+import LastOverhead from "./components/last-overhead";
 
 export default function Home() {
   const [isPlaying, setIsPlaying] = useState<boolean | null>(null);
@@ -61,8 +62,9 @@ export default function Home() {
           {isPlaying ? "what i'm listening to rn" : "i last listened to:"}
         </motion.p>
 
-        <motion.div variants={itemVariants} className="mt-2">
+        <motion.div variants={itemVariants} className="mt-2 flex flex-col sm:flex-row gap-4 items-start sm:items-stretch">
           <SpotifyPlayer onPlaybackChange={setIsPlaying} />
+          <LastOverhead />
         </motion.div>
       </motion.section>
 
