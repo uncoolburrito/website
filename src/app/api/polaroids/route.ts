@@ -14,29 +14,22 @@ const redis = (redisUrl && redisToken)
 
 export const dynamic = "force-dynamic";
 
-// Seed data using high-quality Unsplash URLs (cozy desk, vinyl player, rainy London window)
+// Seed data using user's custom images
 const seedPolaroids = [
   {
-    id: "p1",
-    url: "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=600&q=80",
-    caption: "cozy afternoon desk vibes...",
-    timestamp: "2 min ago",
-    author: "stranger_45",
+    id: "ntecu3tw0",
+    url: "https://res.cloudinary.com/db9iahmd4/image/upload/v1781959788/qwy2jmmgtgeydqbndqao.jpg",
+    caption: "testing with a redbull",
+    timestamp: "10 min ago",
+    author: "stranger_89",
   },
   {
-    id: "p2",
-    url: "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=600&q=80",
-    caption: "watching the rain in London.",
-    timestamp: "1 hr ago",
-    author: "lucid_dreamer",
-  },
-  {
-    id: "p3",
-    url: "https://images.unsplash.com/photo-1539635278303-d4002c07eae3?auto=format&fit=crop&w=600&q=80",
-    caption: "vinyl and warm spotlights",
-    timestamp: "3 hrs ago",
-    author: "analog_soul",
-  },
+    id: "u7i769zrj",
+    url: "https://res.cloudinary.com/db9iahmd4/image/upload/v1781960027/g3rxnpkpthxn2zpzxr0r.jpg",
+    caption: "first polaroid",
+    timestamp: "15 min ago",
+    author: "stranger_41",
+  }
 ];
 
 export async function GET() {
@@ -66,7 +59,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { url, caption, author } = await req.json();
+    const { url, caption, author, date } = await req.json();
 
     if (!url) {
       return NextResponse.json({ error: "Missing image URL data" }, { status: 400 });
@@ -121,6 +114,7 @@ export async function POST(req: NextRequest) {
       caption: caption || "my polaroid shot",
       timestamp: "Just now",
       author: userAuthor,
+      date: date || undefined,
     };
 
     // 3. Write back to Upstash Redis

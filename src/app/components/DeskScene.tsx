@@ -5,7 +5,16 @@ import Link from "next/link";
 import { ArrowUpRight, Share2, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const mockPolaroidsData = [
+interface PolaroidItem {
+  id: string;
+  url: string;
+  caption: string;
+  timestamp: string;
+  author: string;
+  date?: string;
+}
+
+const mockPolaroidsData: PolaroidItem[] = [
   {
     id: "p1",
     url: "/mock1.png",
@@ -81,6 +90,7 @@ interface PhotoModel {
   seed: number;
   captionText: string;
   fromCapture: boolean;
+  dateText?: string;
   dDone?: boolean;
   px?: number;
   py?: number;
@@ -114,9 +124,11 @@ export default function DeskScene() {
   const [isConsentOpen, setIsConsentOpen] = useState(false);
   const [consentPhoto, setConsentPhoto] = useState<PhotoModel | null>(null);
   const [simulatedStatus, setSimulatedStatus] = useState<string | null>(null);
+  const [authorName, setAuthorName] = useState('');
 
   const triggerConsent = (m: PhotoModel) => {
     setConsentPhoto(m);
+    setAuthorName('');
     setIsConsentOpen(true);
   };
 
@@ -127,10 +139,12 @@ export default function DeskScene() {
     if (agree) {
       setSimulatedStatus("published");
       
+      const finalAuthor = authorName.trim() || `stranger_${Math.floor(10 + Math.random() * 90)}`;
       const newPolaroid = {
         url: consentPhoto.img.src,
         caption: consentPhoto.captionText || "my polaroid shot",
-        author: `stranger_${Math.floor(10 + Math.random() * 90)}`
+        author: finalAuthor,
+        date: consentPhoto.dateText || undefined
       };
 
       try {
@@ -145,6 +159,23 @@ export default function DeskScene() {
           const savedPhoto = await res.json();
           setGalleryPhotos(prev => [savedPhoto, ...prev]);
           setGalleryIndex(0);
+          
+          // Remove tools menu and delete button from card permanently after successful upload
+          const delBtn = consentPhoto.el.querySelector('.pol-del-btn');
+          if (delBtn) delBtn.remove();
+          
+          const tools = consentPhoto.el.querySelector('.pol-tools-menu');
+          if (tools) tools.remove();
+
+          // Write custom author handle in bottom left corner if not a default stranger handle
+          const isCustomAuthor = !finalAuthor.match(/^stranger_\d+$/);
+          if (isCustomAuthor) {
+            const nameEl = document.createElement('div');
+            nameEl.className = 'pol-author-name';
+            nameEl.style.cssText = `position:absolute;bottom:4px;left:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(consentPhoto.W*0.065)}px;color:rgba(28,26,30,0.55);user-select:none;z-index:50`;
+            nameEl.textContent = `@${finalAuthor}`;
+            consentPhoto.el.appendChild(nameEl);
+          }
         }
       } catch (e) {
         console.error("Failed to publish polaroid to community:", e);
@@ -160,7 +191,7 @@ export default function DeskScene() {
   const printAllGallery = () => {
     galleryPhotos.forEach((photo, idx) => {
       setTimeout(() => {
-        spawnPhoto(photo.url, false, 800, photo.caption, true);
+        spawnPhoto(photo.url, false, 800, photo.caption, true, photo.date, photo.author);
       }, idx * 250);
     });
   };
@@ -1166,8 +1197,9 @@ export default function DeskScene() {
     } catch (e) {}
   };
 
-  const spawnPhoto = (url: string, fromCapture?: boolean, customDuration?: number, customCaption?: string, isPreUploaded?: boolean) => {
+  const spawnPhoto = (url: string, fromCapture?: boolean, customDuration?: number, customCaption?: string, isPreUploaded?: boolean, initialDate?: string, author?: string) => {
     if (typeof document === 'undefined') return;
+    const modelId = Math.random().toString(36).substr(2, 9);
     const isMobile = window.innerWidth < 720;
     const W = isMobile ? 150 : 196;
     const PH = Math.round(W * 1.26);
@@ -1206,6 +1238,7 @@ export default function DeskScene() {
     cap.style.cssText = `width:100%;min-height:1em;outline:none;text-align:center;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.135)}px;line-height:1.1;color:#1c1a1e;padding-top:${Math.round(W*0.06)}px;cursor:text`;
     
     const tools = document.createElement('div');
+    tools.className = 'pol-tools-menu';
     tools.style.cssText = `position:absolute;top:6px;right:6px;display:flex;gap:5px;opacity:0;transition:opacity .2s`;
     
     const dl = document.createElement('div');
@@ -1255,11 +1288,109 @@ export default function DeskScene() {
       shText.style.opacity = '0';
     });
     tools.appendChild(sh);
+
+    const delBtn = document.createElement('div');
+    delBtn.className = 'pol-del-btn';
+    delBtn.title = 'delete from desk';
+    delBtn.style.cssText = `position:absolute;top:6px;left:6px;width:26px;height:26px;border-radius:13px;background:rgba(239,68,68,.85);color:#fbf8f1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .2s, background-color .2s;z-index:90`;
+    
+    const delIcon = document.createElement('span');
+    delIcon.style.cssText = `width:10px;height:10px;display:flex;justify-content:center;align-items:center;line-height:1`;
+    delIcon.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"></path>
+        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+      </svg>
+    `;
+    delBtn.appendChild(delIcon);
+
+    delBtn.addEventListener('mouseenter', () => {
+      delBtn.style.backgroundColor = 'rgba(220,38,38,1)'; // Darken slightly on hover
+    });
+    delBtn.addEventListener('mouseleave', () => {
+      delBtn.style.backgroundColor = 'rgba(239,68,68,.85)';
+    });
+    delBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    delBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      
+      el.style.transition = 'opacity 0.3s, transform 0.3s';
+      el.style.opacity = '0';
+      el.style.transform += ' scale(0.8)';
+      
+      setTimeout(() => {
+        if (clip && clip.parentNode) {
+          clip.parentNode.removeChild(clip);
+        } else if (el.parentNode) {
+          el.parentNode.removeChild(el);
+        }
+        
+        photosRef.current = photosRef.current.filter(p => p.id !== modelId);
+        if (photosRef.current.length === 0) {
+          setHasPhotos(false);
+        }
+      }, 300);
+    });
     
     el.appendChild(wrap);
     el.appendChild(cap);
+    el.appendChild(delBtn);
     if (!isPreUploaded) {
       el.appendChild(tools);
+    }
+
+    let dateText = '';
+    if (fromCapture) {
+      const today = new Date();
+      const dd = String(today.getDate()).padStart(2, '0');
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const yyyy = today.getFullYear();
+      dateText = `${dd}/${mm}/${yyyy}`;
+    } else if (initialDate) {
+      dateText = initialDate;
+    }
+
+    if (dateText) {
+      const dateEl = document.createElement('div');
+      dateEl.className = 'pol-date';
+      dateEl.style.cssText = `position:absolute;bottom:4px;right:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.065)}px;color:rgba(28,26,30,0.55);cursor:pointer;user-select:none;transition:opacity 0.2s, color 0.2s;z-index:50`;
+      dateEl.textContent = dateText;
+      dateEl.title = 'Click to remove date';
+
+      dateEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      dateEl.addEventListener('mouseenter', () => {
+        dateEl.style.color = '#ef4444';
+        dateEl.textContent = '× remove';
+      });
+      dateEl.addEventListener('mouseleave', () => {
+        dateEl.style.color = 'rgba(28,26,30,0.55)';
+        dateEl.textContent = dateText;
+      });
+      dateEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dateEl.style.opacity = '0';
+        model.dateText = '';
+        setTimeout(() => {
+          dateEl.remove();
+        }, 200);
+      });
+      el.appendChild(dateEl);
+    }
+
+    const isCustomAuthor = author && !author.match(/^stranger_\d+$/);
+    if (isCustomAuthor) {
+      const nameEl = document.createElement('div');
+      nameEl.className = 'pol-author-name';
+      nameEl.style.cssText = `position:absolute;bottom:4px;left:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.065)}px;color:rgba(28,26,30,0.55);user-select:none;z-index:50`;
+      nameEl.textContent = `@${author}`;
+      el.appendChild(nameEl);
     }
 
     const roomH = PH + 80;
@@ -1275,7 +1406,7 @@ export default function DeskScene() {
     }
 
     const model: PhotoModel = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: modelId,
       el,
       wrap,
       img,
@@ -1299,12 +1430,13 @@ export default function DeskScene() {
       trot: 0,
       mode: 'print',
       printT: 0,
-      printDur: customDuration || 3400,
+      printDur: customDuration || 2800,
       develop: 0,
       shake: 0,
-      seed: Math.random() * 997,
+      seed: Math.floor(Math.random() * 10000),
       captionText: customCaption || '',
-      fromCapture: !!fromCapture
+      fromCapture: !!fromCapture,
+      dateText: dateText
     };
     
     photosRef.current.push(model);
@@ -1340,9 +1472,11 @@ export default function DeskScene() {
     });
     el.addEventListener('mouseenter', () => {
       tools.style.opacity = '1';
+      delBtn.style.opacity = '1';
     });
     el.addEventListener('mouseleave', () => {
       tools.style.opacity = '0';
+      delBtn.style.opacity = '0';
     });
 
     bindDrag(model);
@@ -1626,6 +1760,34 @@ export default function DeskScene() {
         ctx.fillText(ch, -wch / 2, 0);
         ctx.restore();
         x += wch;
+      }
+    }
+
+    // Check if the card has the date element still attached
+    const dateEl = m.el.querySelector('.pol-date');
+    if (dateEl) {
+      const dateText = dateEl.textContent || '';
+      if (dateText && !dateText.includes('remove')) {
+        const fsDate = 28;
+        ctx.fillStyle = 'rgba(28, 26, 30, 0.55)';
+        ctx.textBaseline = 'bottom';
+        ctx.textAlign = 'right';
+        ctx.font = `${fsDate}px 'Shadows Into Light Two', cursive`;
+        ctx.fillText(dateText, W - 32, H - 24);
+      }
+    }
+
+    // Check if the card has the custom author name element still attached
+    const authorEl = m.el.querySelector('.pol-author-name');
+    if (authorEl) {
+      const authorText = authorEl.textContent || '';
+      if (authorText) {
+        const fsAuthor = 28;
+        ctx.fillStyle = 'rgba(28, 26, 30, 0.55)';
+        ctx.textBaseline = 'bottom';
+        ctx.textAlign = 'left';
+        ctx.font = `${fsAuthor}px 'Shadows Into Light Two', cursive`;
+        ctx.fillText(authorText, 32, H - 24);
       }
     }
     
@@ -2157,60 +2319,69 @@ export default function DeskScene() {
 
 
 
-      {/* Consent Flow Modal Dialog */}
+      {/* Consent Flow Card Dialog */}
       <AnimatePresence>
-        {isConsentOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsConsentOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-            
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              transition={{ type: "spring", duration: 0.4 }}
-              className="bg-zinc-900/95 border border-white/10 p-6 rounded-[28px] max-w-sm w-full flex flex-col gap-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)] z-10 text-center"
-            >
-              <div className="mx-auto w-12 h-12 rounded-full bg-[#c084fc]/10 border border-[#c084fc]/20 flex items-center justify-center text-[#c084fc]">
-                <Share2 className="w-5 h-5" />
+        {isConsentOpen && consentPhoto && (
+          <motion.div
+            initial={{ scale: 0.95, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.95, opacity: 0 }}
+            transition={{ type: "spring", duration: 0.4 }}
+            className="absolute bg-gradient-to-b from-[#fcf9f2] to-[#efe9dc] border-2 border-[#1c1a1e]/10 p-5 rounded-xl flex flex-col gap-4 shadow-[0_15px_35px_rgba(0,0,0,0.3)] z-[150] text-center text-[#1c1a1e]"
+            style={{
+              width: '210px',
+              left: isMobile
+                ? Math.max(10, Math.min(window.innerWidth - 230, consentPhoto.x))
+                : consentPhoto.x + consentPhoto.W + 12,
+              top: isMobile
+                ? Math.max(10, consentPhoto.y + 20)
+                : Math.max(10, consentPhoto.y - 20),
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-lg font-bold leading-tight font-['Shadows_Into_Light_Two']">
+                Upload to community gallery?
+              </h3>
+              <p className="text-[10px] text-[#1c1a1e]/85 leading-relaxed text-left font-sans">
+                This will publish your polaroid to the community gallery, letting other visitors view it.
+              </p>
+
+              {/* Author name input field */}
+              <div className="flex flex-col gap-1 mt-1 text-left font-sans">
+                <label className="text-[8px] uppercase tracking-wider text-[#1c1a1e]/60 font-semibold">Your Name (optional)</label>
+                <input
+                  type="text"
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  placeholder="stranger_42"
+                  maxLength={15}
+                  className="w-full bg-[#1c1a1e]/5 border border-[#1c1a1e]/15 text-[#1c1a1e] px-3 py-1.5 rounded-lg text-xs outline-none focus:border-[#1c1a1e]/30 font-mono text-center placeholder:opacity-40"
+                />
               </div>
 
-              <div className="flex flex-col gap-2">
-                <h3 className="text-lg font-bold text-white leading-tight">
-                  Pin to Public Desk?
-                </h3>
-                <p className="text-xs text-zinc-400 leading-relaxed text-left">
-                  This will publish your polaroid to the community gallery, letting other visitors view it right on the camera's display panel.
-                </p>
-                <div className="bg-white/5 p-3 rounded-xl border border-white/5 text-[10px] text-zinc-450 leading-relaxed text-left flex gap-2 mt-2">
-                  <Lock className="w-3.5 h-3.5 text-[#c084fc] shrink-0 mt-0.5" />
-                  <span>
-                    Only the photo and the caption you wrote are public. All other shots remain stored privately on your device.
-                  </span>
-                </div>
+              <div className="bg-[#1c1a1e]/5 p-2 rounded-lg border border-[#1c1a1e]/5 text-[8.5px] text-[#1c1a1e]/75 leading-relaxed text-left flex gap-1.5 mt-1 font-sans">
+                <Lock className="w-3 h-3 text-[#1c1a1e]/60 shrink-0 mt-0.5" />
+                <span>
+                  Only the photo and the caption you wrote are public.
+                </span>
               </div>
+            </div>
 
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={() => handlePublishConsent(true)}
-                  className="w-full bg-[#c084fc] hover:bg-[#b074ec] text-black font-semibold py-2.5 rounded-xl transition-colors cursor-pointer text-sm"
-                >
-                  Yes, Publish to Desk
-                </button>
-                <button
-                  onClick={() => handlePublishConsent(false)}
-                  className="w-full bg-zinc-800 hover:bg-zinc-700 text-zinc-350 font-semibold py-2.5 rounded-xl transition-colors cursor-pointer text-sm"
-                >
-                  Keep Private
-                </button>
-              </div>
-            </motion.div>
-          </div>
+            <div className="flex flex-col gap-1.5 font-sans">
+              <button
+                onClick={() => handlePublishConsent(true)}
+                className="w-full bg-[#1c1a1e] hover:bg-[#2c2a2e] text-[#fbf8f1] font-semibold py-2 rounded-lg transition-colors cursor-pointer text-xs"
+              >
+                Yes, publish to the community gallery
+              </button>
+              <button
+                onClick={() => handlePublishConsent(false)}
+                className="w-full bg-[#1c1a1e]/10 hover:bg-[#1c1a1e]/20 text-[#1c1a1e] font-semibold py-2 rounded-lg transition-colors cursor-pointer text-xs"
+              >
+                Keep Private
+              </button>
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -2221,12 +2392,12 @@ export default function DeskScene() {
             initial={{ opacity: 0, y: -20, x: 20 }}
             animate={{ opacity: 1, y: 0, x: 0 }}
             exit={{ opacity: 0, y: -20, x: 20 }}
-            className="fixed top-24 right-6 z-[80] bg-emerald-950/95 border border-emerald-500/25 p-4 rounded-2xl text-xs text-emerald-400 max-w-sm flex items-center gap-3 shadow-2xl backdrop-blur-md"
+            className="fixed top-24 right-6 z-[80] bg-[#f0f9eb] border-2 border-[#2b5d27] p-4 rounded-none text-xs text-[#2b5d27] max-w-xs flex items-start gap-3 shadow-[4px_4px_0px_0px_#2b5d27] font-mono"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <div className="text-left">
-              <strong className="block text-white mb-0.5">Success! Upload simulated.</strong>
-              Your polaroid is now added to the Community Gallery. Switch the camera to "GALLERY" mode to see it in the LCD!
+            <span className="text-sm select-none leading-none mt-0.5">✓</span>
+            <div className="text-left leading-relaxed">
+              <strong className="block text-[#1c3a19] mb-1 text-[13px]">SUCCESS!</strong>
+              Your polaroid has been added to the Community Gallery. Switch the camera to "GALLERY" mode to see it.
             </div>
           </motion.div>
         )}
@@ -2235,11 +2406,11 @@ export default function DeskScene() {
             initial={{ opacity: 0, y: -20, x: 20 }}
             animate={{ opacity: 1, y: 0, x: 0 }}
             exit={{ opacity: 0, y: -20, x: 20 }}
-            className="fixed top-24 right-6 z-[80] bg-zinc-900/95 border border-white/10 p-4 rounded-2xl text-xs text-zinc-300 max-w-sm flex items-center gap-3 shadow-2xl backdrop-blur-md"
+            className="fixed top-24 right-6 z-[80] bg-[#fdfaf2] border-2 border-[#4b3c2a] p-4 rounded-none text-xs text-[#4b3c2a] max-w-xs flex items-start gap-3 shadow-[4px_4px_0px_0px_#4b3c2a] font-mono"
           >
-            <span className="w-2 h-2 rounded-full bg-zinc-500" />
-            <div className="text-left">
-              <strong className="block text-white mb-0.5">Saved Privately.</strong>
+            <span className="text-sm select-none leading-none mt-0.5">🔒</span>
+            <div className="text-left leading-relaxed">
+              <strong className="block text-[#2f251a] mb-1 text-[13px]">SAVED PRIVATELY.</strong>
               Photo is stored only on your local device.
             </div>
           </motion.div>
