@@ -210,6 +210,48 @@ export default function YouTubeAmbientEngine() {
         }
     }, [spotifyData, isPlayingAudio]); // Observe isPlayingAudio to lock drift correction
 
+    // Handle external playback events (from vinyl turntable)
+    useEffect(() => {
+        const handleRequestPlay = () => {
+            if (!isPlayingAudio) {
+                setIsPlayingAudio(true);
+                if (playerRef.current && typeof playerRef.current.unMute === 'function') {
+                    playerRef.current.unMute();
+                    playerRef.current.setVolume(0);
+                    playerRef.current.playVideo();
+                    if (spotifyData?.isPlaying && spotifyData?.progressMs) {
+                        playerRef.current.seekTo(spotifyData.progressMs / 1000, true);
+                    }
+                    fadeVolume(60, 500);
+                }
+                window.dispatchEvent(new CustomEvent('ambient-audio-state', { detail: true }));
+            }
+        };
+
+        const handleRequestStop = () => {
+            if (isPlayingAudio) {
+                fadeVolume(0, 500);
+                setTimeout(() => {
+                    if (playerRef.current && typeof playerRef.current.mute === 'function') {
+                        playerRef.current.mute();
+                    }
+                    if (!spotifyData?.isPlaying && typeof playerRef.current.pauseVideo === 'function') {
+                        playerRef.current.pauseVideo();
+                    }
+                    setIsPlayingAudio(false);
+                    window.dispatchEvent(new CustomEvent('ambient-audio-state', { detail: false }));
+                }, 500);
+            }
+        };
+
+        window.addEventListener('request-ambient-play', handleRequestPlay);
+        window.addEventListener('request-ambient-stop', handleRequestStop);
+        return () => {
+            window.removeEventListener('request-ambient-play', handleRequestPlay);
+            window.removeEventListener('request-ambient-stop', handleRequestStop);
+        };
+    }, [isPlayingAudio, spotifyData]);
+
     const fadeVolume = (target: number, duration: number) => {
         if (!playerRef.current || typeof playerRef.current.getVolume !== 'function') return;
         if (fadeIntervalRef.current) clearInterval(fadeIntervalRef.current);
@@ -304,12 +346,6 @@ export default function YouTubeAmbientEngine() {
     return (
         <>
             <div ref={containerRef} className="fixed top-0 left-0 w-[200px] h-[200px] opacity-0 pointer-events-none -z-50 overflow-hidden" />
-
-            {spotifyData && !hasError && videoId && (
-                targetNode
-                    ? createPortal(<AnimatePresence>{renderButton(true)}</AnimatePresence>, targetNode)
-                    : <AnimatePresence>{renderButton(false)}</AnimatePresence>
-            )}
         </>
     );
 }

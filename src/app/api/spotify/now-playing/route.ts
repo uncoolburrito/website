@@ -83,8 +83,30 @@ export async function GET() {
             const spotifyUrl = songObj.item.external_urls?.spotify || '';
             const progressMs = songObj.progress_ms || 0;
             const durationMs = songObj.item.duration_ms || 0;
+            const id = songObj.item.id || '';
+
+            let tempo = 120;
+            let energy = 0.5;
+            let danceability = 0.5;
+
+            if (id) {
+                try {
+                    const featuresRes = await fetch(`https://api.spotify.com/v1/audio-features/${id}`, {
+                        headers: { Authorization: `Bearer ${access_token}` },
+                    });
+                    if (featuresRes.ok) {
+                        const featuresData = await featuresRes.json();
+                        tempo = featuresData.tempo || 120;
+                        energy = featuresData.energy || 0.5;
+                        danceability = featuresData.danceability || 0.5;
+                    }
+                } catch (e) {
+                    console.error("Spotify Features Fetch Error:", e);
+                }
+            }
 
             const payload = {
+                id,
                 album,
                 albumArt,
                 artist,
@@ -93,6 +115,9 @@ export async function GET() {
                 title,
                 progressMs,
                 durationMs,
+                tempo,
+                energy,
+                danceability,
             };
 
             // Fire and forget cache save

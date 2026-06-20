@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Hanken_Grotesk, Shadows_Into_Light_Two } from "next/font/google";
 // import CustomCursor from "./components/custom-cursor";
 import YouTubeAmbientEngine from "./components/youtube-ambient-engine";
 import Header from "./components/header";
@@ -12,6 +12,17 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+const hankenGrotesk = Hanken_Grotesk({
+  variable: "--font-hanken-grotesk",
+  subsets: ["latin"],
+});
+
+const shadowsIntoLightTwo = Shadows_Into_Light_Two({
+  weight: "400",
+  variable: "--font-shadows-into-light-two",
   subsets: ["latin"],
 });
 
@@ -40,7 +51,7 @@ export default function RootLayout({
         />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${hankenGrotesk.variable} ${shadowsIntoLightTwo.variable} antialiased`}
         suppressHydrationWarning
       >
         {/* <CustomCursor /> */}

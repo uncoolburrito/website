@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion, Variants } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import SpotifyPlayer from "./components/spotify-player";
+import DeskScene from "./components/DeskScene";
 
 export default function Home() {
   const [isPlaying, setIsPlaying] = useState<boolean | null>(null);
@@ -32,7 +33,7 @@ export default function Home() {
   };
 
   return (
-    <div className="w-full max-w-3xl flex flex-col justify-center min-h-[60vh] gap-16 sm:gap-32 px-5 sm:px-6 py-16 sm:py-32">
+    <div className="w-full max-w-3xl flex flex-col justify-center min-h-[60vh] gap-12 px-6 py-24 sm:py-32 mx-auto">
       {/* Hero Section */}
       <motion.section
         variants={containerVariants}
@@ -65,6 +66,16 @@ export default function Home() {
         </motion.div>
       </motion.section>
 
+      {/* Desk Scene Widget */}
+      <motion.div
+        variants={itemVariants}
+        initial="hidden"
+        animate="visible"
+        className="w-full"
+      >
+        <DeskScene />
+      </motion.div>
+
       {/* Footer Section */}
       <motion.footer
         variants={containerVariants}
@@ -84,14 +95,9 @@ export default function Home() {
           </a>
         </motion.div>
 
-        <motion.div variants={itemVariants} className="flex flex-col sm:items-end gap-1">
-          <p className="text-sm text-foreground/40 font-medium tracking-tight">
-            © {new Date().getFullYear()} Ramiz Rahman
-          </p>
-          <p className="text-xs text-foreground/30 font-medium tracking-tight">
-            theme selector design by <a href="https://www.avansear.com/" target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground/60 transition-colors">avansear</a>
-          </p>
-        </motion.div>
+        <motion.p variants={itemVariants} className="text-sm text-foreground/40 font-medium tracking-tight">
+          © {new Date().getFullYear()} Ramiz Rahman
+        </motion.p>
       </motion.footer>
     </div>
   );

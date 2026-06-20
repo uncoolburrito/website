@@ -1,0 +1,1806 @@
+"use client";
+
+import { useEffect, useRef, useState, JSX } from "react";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+
+interface SpotifyData {
+  id?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  albumArt?: string;
+  isPlaying?: boolean;
+  spotifyUrl?: string;
+  tempo?: number;
+  energy?: number;
+  danceability?: number;
+}
+
+interface BeatProfile {
+  bpm: number;
+  energy: number;
+  spin: number;
+  col: string;
+}
+
+interface PhotoModel {
+  id: string;
+  el: HTMLDivElement;
+  wrap: HTMLDivElement;
+  img: HTMLImageElement;
+  chem: HTMLDivElement;
+  grain: HTMLDivElement;
+  cap: HTMLDivElement;
+  dl: HTMLDivElement;
+  clip: HTMLDivElement;
+  W: number;
+  PH: number;
+  slotX: number;
+  slotTopY: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  tx: number;
+  ty: number;
+  trot: number;
+  mode: 'print' | 'settle' | 'fling' | 'drag' | 'rest';
+  printT: number;
+  printDur: number;
+  develop: number;
+  shake: number;
+  seed: number;
+  captionText: string;
+  fromCapture: boolean;
+  dDone?: boolean;
+  px?: number;
+  py?: number;
+  lx?: number;
+  ly?: number;
+  lt?: number;
+}
+
+export default function DeskScene() {
+  const [phase, setPhase] = useState<'idle' | 'viewfinder' | 'capturing' | 'printing'>('idle');
+  const [hasPhotos, setHasPhotos] = useState(false);
+  const [camLabel, setCamLabel] = useState('smile :)');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [isBW, setIsBW] = useState(false);
+  const [playing, setPlaying] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return sessionStorage.getItem('spotify-played-on-vinyl') === 'true';
+    }
+    return false;
+  });
+  const [cameraActive, setCameraActive] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [camPos, setCamPos] = useState({ x: 0, y: 0 });
+  const [isCamDragging, setIsCamDragging] = useState(false);
+  const camDragStartRef = useRef({ startX: 0, startY: 0, posX: 0, posY: 0 });
+
+  const onCamPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!cameraActive) return;
+    if (e.button !== 0) return;
+    setIsCamDragging(true);
+    camDragStartRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      posX: camPos.x,
+      posY: camPos.y
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) {}
+  };
+
+  const onCamPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isCamDragging) return;
+    const dx = e.clientX - camDragStartRef.current.startX;
+    const dy = e.clientY - camDragStartRef.current.startY;
+    setCamPos({
+      x: camDragStartRef.current.posX + dx,
+      y: camDragStartRef.current.posY + dy
+    });
+  };
+
+  const onCamPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isCamDragging) return;
+    setIsCamDragging(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch (err) {}
+  };
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 720);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+  
+  // Spotify Poll State
+  const [spotifyData, setSpotifyData] = useState<SpotifyData>({
+    title: "Intriguing Possibilities",
+    artist: "Trent Reznor and Atticus Ross",
+    album: "The Social Network",
+    albumArt: "",
+    isPlaying: false,
+    tempo: 108,
+    energy: 0.58,
+    danceability: 0.5,
+  });
+
+  // Refs for elements
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const photoLayerRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
+  const flipInnerRef = useRef<HTMLDivElement>(null);
+  const clearRef = useRef<HTMLDivElement>(null);
+  const vinylWrapRef = useRef<HTMLDivElement>(null);
+  const vinylDiscRef = useRef<HTMLDivElement>(null);
+  const vinylLabelRef = useRef<HTMLDivElement>(null);
+  const tonearmRef = useRef<HTMLDivElement>(null);
+  const vinylHintRef = useRef<HTMLDivElement>(null);
+  const camTiltRef = useRef<HTMLDivElement>(null);
+  const vinylTiltRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const flashRef = useRef<HTMLDivElement>(null);
+  const fsVideoRef = useRef<HTMLVideoElement>(null);
+  const fsFlashRef = useRef<HTMLDivElement>(null);
+
+  // Audio & Animation Refs
+  const actxRef = useRef<AudioContext | null>(null);
+  const vCrackleRef = useRef<NodeJS.Timeout | null>(null);
+  const vGainRef = useRef<GainNode | null>(null);
+  const vOscsRef = useRef<OscillatorNode[] | null>(null);
+  const beatTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const pulseTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const flipTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const synthTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const photosRef = useRef<PhotoModel[]>([]);
+  const rafRef = useRef<number | null>(null);
+  const zTopRef = useRef<number>(40);
+  const lastTimeRef = useRef<number | null>(null);
+  const beatRef = useRef<BeatProfile | null>(null);
+  const facingRef = useRef<'user' | 'environment'>('user');
+
+  // Constants
+  const REST_TILT = 'rotateX(56deg) rotateZ(-9deg) scale(.6)';
+  const UP_TILT = 'rotateX(0deg) rotateZ(0deg) translateY(-28px) translateZ(72px)';
+
+  // 1. Sync Spotify data from global widget events
+  useEffect(() => {
+    const handleSpotifyUpdate = (e: any) => {
+      if (e.detail) {
+        setSpotifyData(e.detail);
+      }
+    };
+    window.addEventListener('spotify-data-updated', handleSpotifyUpdate);
+    return () => window.removeEventListener('spotify-data-updated', handleSpotifyUpdate);
+  }, []);
+
+  // 1.5. Dynamic vinyl player adjustment based on Spotify features
+  useEffect(() => {
+    if (!playing) return;
+    
+    const bpm = spotifyData.tempo || 108;
+    const energy = spotifyData.energy || 0.58;
+    const spin = Math.max(1.0, Math.min(4.0, 240 / bpm));
+
+    let col = '231,163,230'; // fallback pink
+    if (energy <= 0.4) {
+      col = '150,185,215'; // Mellow blue
+    } else if (energy <= 0.7) {
+      col = '231,163,230'; // Groove pink
+    } else if (energy <= 0.85) {
+      col = '120,222,170'; // Upbeat green
+    } else {
+      col = '255,150,118'; // Frantic orange/red
+    }
+
+    const p: BeatProfile = { bpm, energy, spin, col };
+    beatRef.current = p;
+
+    if (vinylDiscRef.current) {
+      vinylDiscRef.current.style.animation = `spin ${p.spin}s linear infinite`;
+    }
+
+    // Set album art inside vinyl label
+    if (vinylLabelRef.current) {
+      const artUrl = spotifyData.albumArt || "";
+      vinylLabelRef.current.style.background = artUrl 
+        ? `radial-gradient(circle, transparent 20%, rgba(0,0,0,0.6) 21%), url(${artUrl}) center/cover`
+        : 'radial-gradient(62% 72% at 42% 36%,#62758e 0%,#2e3b4c 42%,#11151e 82%,#070a10 100%)';
+    }
+
+    startBeat(p);
+  }, [spotifyData, playing]);
+
+  // 2. Extrusion builder helper
+  const renderExtrusion = (w: number, h: number, radius: number, layers: number, dz: number, z0: number, top: string, bot: string) => {
+    const mixColors = (a: string, b: string, t: number) => {
+      const p = (hex: string) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      const A = p(a), B = p(b);
+      const c = (i: number) => Math.round(A[i] + (B[i] - A[i]) * t);
+      return `rgb(${c(0)},${c(1)},${c(2)})`;
+    };
+
+    return Array.from({ length: layers }, (_, idx) => {
+      const i = layers - idx;
+      const t = i / layers;
+      const zValue = ((z0 || 0) - dz * i).toFixed(2);
+      return (
+        <div
+          key={i}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: `${w}px`,
+            height: `${h}px`,
+            borderRadius: `${radius}px`,
+            backgroundColor: mixColors(top, bot, t),
+            transform: `translateZ(${zValue}px)`,
+            pointerEvents: 'none'
+          }}
+        />
+      );
+    });
+  };
+
+  // 3. Audio helpers (synthesized via Web Audio)
+  const ensureAudio = () => {
+    if (typeof window === 'undefined') return null;
+    if (!actxRef.current) {
+      try {
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        actxRef.current = new AudioContextClass();
+      } catch (e) {
+        console.error("Web Audio API not supported", e);
+      }
+    }
+    if (actxRef.current && actxRef.current.state === 'suspended') {
+      actxRef.current.resume();
+    }
+    return actxRef.current;
+  };
+
+  const noiseBurst = (dur: number, freq: number, q: number, gain: number, when: number) => {
+    const ctx = actxRef.current;
+    if (!ctx) return;
+    const n = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(gain, when + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(ctx.destination);
+    src.start(when);
+    src.stop(when + dur);
+  };
+
+  const thunk = (freq: number, dur: number, gain: number, when?: number) => {
+    const ctx = actxRef.current;
+    if (!ctx) return;
+    const t = when || ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    o.stop(t + dur);
+  };
+
+  const pickupSound = () => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noiseBurst(0.15, 850, 0.7, 0.05, t);
+    thunk(300, 0.09, 0.16, t + 0.05);
+    thunk(450, 0.06, 0.11, t + 0.11);
+  };
+
+  const shutterSound = () => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noiseBurst(0.05, 2600, 1.2, 0.5, t);
+    thunk(180, 0.06, 0.5, t);
+    noiseBurst(0.06, 1500, 1.0, 0.35, t + 0.07);
+    thunk(120, 0.08, 0.4, t + 0.07);
+  };
+
+  const printSound = (dur: number) => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.05;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(54, t);
+    o.frequency.linearRampToValueAtTime(86, t + 0.25);
+    o.frequency.linearRampToValueAtTime(78, t + dur - 0.3);
+    o.frequency.linearRampToValueAtTime(50, t + dur);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 30;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 7;
+    lfo.connect(lfoG);
+    lfoG.connect(o.frequency);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 380;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.12);
+    g.gain.setValueAtTime(0.11, t + dur - 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    o.connect(lp);
+    lp.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + dur);
+    lfo.stop(t + dur);
+
+    for (let x = 0.1; x < dur - 0.2; x += 0.12 + Math.random() * 0.05) {
+      noiseBurst(0.014, 2800 + Math.random() * 900, 2.2, 0.045, t + x);
+    }
+  };
+
+  const kick = (energy: number) => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.13);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12 + 0.3 * energy, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.2);
+  };
+
+  const hat = (energy: number) => {
+    const ctx = actxRef.current;
+    noiseBurst(0.025, 7000, 1.5, 0.03 + 0.05 * energy, ctx ? ctx.currentTime : 0);
+  };
+
+  const vinylAudioStart = () => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    vCrackleRef.current = setInterval(() => {
+      if (Math.random() < 0.4) {
+        noiseBurst(0.007, 1700 + Math.random() * 2200, 4, 0.014, ctx.currentTime);
+      }
+    }, 130);
+  };
+
+  const vinylAudioStop = () => {
+    const ctx = actxRef.current;
+    if (vCrackleRef.current) {
+      clearInterval(vCrackleRef.current);
+      vCrackleRef.current = null;
+    }
+    if (vGainRef.current && ctx) {
+      try {
+        vGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
+        vGainRef.current.gain.setValueAtTime(vGainRef.current.gain.value, ctx.currentTime);
+        vGainRef.current.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+      } catch (e) {}
+    }
+    if (vOscsRef.current) {
+      const os = vOscsRef.current;
+      setTimeout(() => os.forEach(o => {
+        try { o.stop(); } catch (e) {}
+      }), 420);
+      vOscsRef.current = null;
+    }
+  };
+
+  // 4. Polaroid Cam Flow
+  const setCamTilt = (up: boolean) => {
+    if (camTiltRef.current) {
+      camTiltRef.current.style.transform = up ? UP_TILT : REST_TILT;
+    }
+  };
+
+  const setFlip = (open: boolean) => {
+    if (flipInnerRef.current) {
+      flipInnerRef.current.style.transform = open ? 'rotateY(180deg)' : 'rotateY(0deg)';
+    }
+    if (flipTimerRef.current) clearTimeout(flipTimerRef.current);
+    flipTimerRef.current = setTimeout(() => {
+      if (cameraRef.current) cameraRef.current.style.opacity = open ? '0' : '1';
+      if (backRef.current) backRef.current.style.opacity = open ? '1' : '0';
+    }, 380) as any;
+  };
+
+  const tapCamera = () => {
+    if (phase !== 'idle') return;
+    if (!cameraActive) {
+      pickupSound();
+      setCameraActive(true);
+      setCamTilt(true);
+      setTimeout(() => openViewfinder(), 640);
+    } else {
+      openViewfinder();
+    }
+  };
+
+  const layCamera = () => {
+    setCameraActive(false);
+    setCamTilt(false);
+    setCamPos({ x: 0, y: 0 });
+  };
+
+  const stopStream = () => {
+    if (synthTimerRef.current) {
+      clearInterval(synthTimerRef.current);
+      synthTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const openViewfinder = async () => {
+    ensureAudio();
+    setFlip(true);
+    setPhase('viewfinder');
+    setCamLabel('starting camera…');
+    try {
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facingRef.current || 'user', width: 1280, height: 1600 },
+        audio: false
+      });
+      streamRef.current = mediaStream;
+      setCamLabel('tap the shutter');
+    } catch (e) {
+      streamRef.current = makeSyntheticStream();
+      setCamLabel('no camera — demo frame');
+    }
+    
+    // Attach stream to video tag
+    if (videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  };
+
+  const makeSyntheticStream = () => {
+    if (typeof document === 'undefined') return null as any;
+    const c = document.createElement('canvas');
+    c.width = 720;
+    c.height = 900;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null as any;
+    let f = 0;
+    synthTimerRef.current = setInterval(() => {
+      f += 0.02;
+      const g = ctx.createLinearGradient(0, 0, 720, 900);
+      g.addColorStop(0, `hsl(${290 + Math.sin(f) * 18},45%,${24 + Math.sin(f * 1.3) * 6}%)`);
+      g.addColorStop(1, `hsl(${265 + Math.cos(f) * 18},40%,12%)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 720, 900);
+
+      // Noise grain
+      for (let i = 0; i < 1400; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.04})`;
+        ctx.fillRect(Math.random() * 720, Math.random() * 900, 1, 1);
+      }
+
+      // Target reticle
+      const cx = 360, cy = 450, r = 90 + Math.sin(f * 2) * 6;
+      ctx.strokeStyle = 'rgba(231,163,230,.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx - 26, cy);
+      ctx.lineTo(cx + 26, cy);
+      ctx.moveTo(cx, cy - 26);
+      ctx.lineTo(cx, cy + 26);
+      ctx.stroke();
+
+      // Framing lines
+      const cl = 34;
+      ctx.strokeStyle = 'rgba(255,255,255,.35)';
+      [[70, 120], [650, 120], [70, 780], [650, 780]].forEach(([x, y], i) => {
+        const dx = i % 2 ? -cl : cl;
+        const dy = i < 2 ? cl : -cl;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + dx, y);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + dy);
+        ctx.stroke();
+      });
+    }, 66) as any;
+
+    return (c as any).captureStream(15);
+  };
+
+  const closeViewfinder = () => {
+    setFlip(false);
+    stopStream();
+    setPhase('idle');
+    setFullscreen(false);
+    setTimeout(() => layCamera(), 360);
+  };
+
+  const enterFullscreen = () => {
+    if (phase !== 'viewfinder') return;
+    setFullscreen(true);
+    setTimeout(() => {
+      if (fsVideoRef.current && streamRef.current) {
+        fsVideoRef.current.srcObject = streamRef.current;
+        fsVideoRef.current.play().catch(() => {});
+      }
+    }, 30);
+  };
+
+  const exitFullscreen = () => {
+    setFullscreen(false);
+  };
+
+  const flipCamera = async () => {
+    facingRef.current = facingRef.current === 'environment' ? 'user' : 'environment';
+    stopStream();
+    try {
+      streamRef.current = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facingRef.current, width: 1280, height: 1600 },
+        audio: false
+      });
+    } catch (e) {
+      streamRef.current = makeSyntheticStream();
+    }
+    if (videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  };
+
+  const capture = () => {
+    if (phase !== 'viewfinder') return;
+    const fs = fullscreen;
+    const v = (fs && fsVideoRef.current) ? fsVideoRef.current : videoRef.current;
+    if (!v) return;
+    const fl = (fs && fsFlashRef.current) ? fsFlashRef.current : flashRef.current;
+    setPhase('capturing');
+    if (fl) {
+      fl.style.transition = 'none';
+      fl.style.opacity = '1';
+      requestAnimationFrame(() => {
+        fl.style.transition = 'opacity .55s ease-out';
+        fl.style.opacity = '0';
+      });
+    }
+    shutterSound();
+
+    const w = v.videoWidth || 720;
+    const h = v.videoHeight || 900;
+    const side = Math.min(w, h);
+    const sx = (w - side) / 2;
+    const sy = (h - side) / 2;
+    const c = document.createElement('canvas');
+    c.width = 600;
+    c.height = 600;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      if (isBW) {
+        ctx.filter = 'grayscale(100%)';
+      }
+      if (facingRef.current === 'user') {
+        ctx.translate(600, 0);
+        ctx.scale(-1, 1);
+      }
+      try {
+        ctx.drawImage(v, sx, sy, side, side, 0, 0, 600, 600);
+      } catch (e) {}
+    }
+    const url = c.toDataURL('image/jpeg', 0.9);
+    setFullscreen(false);
+    setTimeout(() => {
+      setPhase('printing');
+      spawnPhoto(url, true);
+    }, 640);
+  };
+
+  // 5. Draggable & inertia physics binders
+  // 5. Drag handling for printed photos
+  const bindDrag = (m: PhotoModel) => {
+    const el = m.el;
+    
+    const onPointerDown = (e: PointerEvent) => {
+      if (m.mode === 'print') return;
+      m.mode = 'drag';
+      m.vx = 0;
+      m.vy = 0;
+      m.vr = 0;
+      m.px = e.clientX;
+      m.py = e.clientY;
+      m.lx = e.clientX;
+      m.ly = e.clientY;
+      m.lt = performance.now();
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch (er) {}
+      el.style.cursor = 'grabbing';
+      bringFront(m);
+      ensureLoop();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (m.mode !== 'drag') return;
+      const now = performance.now();
+      const dt = Math.max(8, now - (m.lt || 0));
+      m.x += e.clientX - (m.px || 0);
+      m.y += e.clientY - (m.py || 0);
+      
+      const containerRect = sceneRef.current ? sceneRef.current.getBoundingClientRect() : { left: 0, top: 0 };
+      const minX = -containerRect.left + 12;
+      const maxX = window.innerWidth - containerRect.left - m.W - 12;
+      const minY = -containerRect.top - window.scrollY + 12;
+      const maxY = document.documentElement.scrollHeight - (containerRect.top + window.scrollY) - m.PH - 12;
+      
+      m.x = Math.max(minX, Math.min(maxX, m.x));
+      m.y = Math.max(minY, Math.min(maxY, m.y));
+
+      m.vx = (e.clientX - (m.lx || 0)) / dt * 16;
+      m.vy = (e.clientY - (m.ly || 0)) / dt * 16;
+      const speed = Math.hypot(e.clientX - (m.lx || 0), e.clientY - (m.ly || 0));
+      if (m.develop < 1) {
+        m.shake = Math.min(6, m.shake + speed * 0.12);
+      }
+      m.px = e.clientX;
+      m.py = e.clientY;
+      m.lx = e.clientX;
+      m.ly = e.clientY;
+      m.lt = now;
+      el.style.transform = `translate(${m.x}px,${m.y}px) rotate(${m.rot}deg)`;
+    };
+
+    const release = () => {
+      if (m.mode !== 'drag') return;
+      m.mode = 'fling';
+      el.style.cursor = 'grab';
+      m.vr = (Math.random() - 0.5) * 2;
+      ensureLoop();
+    };
+
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointermove', onPointerMove);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+  };
+
+  // Wire elements when mounted & listen to Spotify widget drag/drop
+  useEffect(() => {
+    const handleDragStart = () => {
+      if (!playing) {
+        setVinylZone(true);
+        window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: true } }));
+      }
+    };
+
+    const handleDragMove = (e: any) => {
+      const rect = e.detail.rect;
+      setVinylZone(!playing && overVinyl(rect));
+    };
+
+    const handleDragEnd = (e: any) => {
+      setVinylZone(false);
+      window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: false } }));
+      const rect = e.detail.rect;
+      const forcePlay = e.detail.forcePlay;
+      if (!playing && (forcePlay || overVinyl(rect))) {
+        playVinyl();
+      }
+    };
+
+    window.addEventListener('spotify-drag-start', handleDragStart);
+    window.addEventListener('spotify-drag-move', handleDragMove);
+    window.addEventListener('spotify-drag-end', handleDragEnd);
+
+    return () => {
+      window.removeEventListener('spotify-drag-start', handleDragStart);
+      window.removeEventListener('spotify-drag-move', handleDragMove);
+      window.removeEventListener('spotify-drag-end', handleDragEnd);
+    };
+  }, [playing, spotifyData]);
+
+  useEffect(() => {
+    return () => {
+      stopStream();
+      vinylAudioStop();
+      if (beatTimerRef.current) clearInterval(beatTimerRef.current);
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+      if (flipTimerRef.current) clearTimeout(flipTimerRef.current);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const stored = sessionStorage.getItem('spotify-played-on-vinyl');
+      if (stored === 'true') {
+        setPlaying(true);
+        vinylAudioStart();
+        
+        setTimeout(() => {
+          if (tonearmRef.current) {
+            tonearmRef.current.style.transform = 'rotate(-4deg)';
+          }
+          if (vinylWrapRef.current) {
+            const vr = vinylWrapRef.current.getBoundingClientRect();
+            const platterCenter = {
+              x: vr.left + vr.width / 2,
+              y: vr.top + vr.height / 2
+            };
+            window.dispatchEvent(new CustomEvent('spotify-play-on-vinyl', {
+              detail: { platterCenter }
+            }));
+          }
+        }, 300);
+      }
+    }
+  }, []);
+
+  const overVinyl = (rect: DOMRect) => {
+    if (!vinylWrapRef.current || !rect) return false;
+    const v = vinylWrapRef.current.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return cx > v.left - 36 && cx < v.right + 36 && cy > v.top - 36 && cy < v.bottom + 36;
+  };
+
+  const setVinylZone = (on: boolean) => {
+    if (vinylDiscRef.current) {
+      vinylDiscRef.current.style.boxShadow = on
+        ? '0 20px 40px -12px rgba(0,0,0,.72),inset 0 0 28px rgba(0,0,0,.6),0 0 0 3px rgba(231,163,230,.5),0 0 26px rgba(231,163,230,.35)'
+        : '0 20px 40px -12px rgba(0,0,0,.72),inset 0 0 28px rgba(0,0,0,.6),inset 0 2px 3px rgba(255,255,255,.06)';
+    }
+  };
+
+  const tapRecord = () => {
+    if (playing) {
+      stopVinyl();
+      return;
+    }
+    if (vinylHintRef.current) {
+      vinylHintRef.current.style.opacity = '1';
+      window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: true } }));
+      
+      setTimeout(() => {
+        if (!playing) {
+          if (vinylHintRef.current) vinylHintRef.current.style.opacity = '0';
+          window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: false } }));
+        }
+      }, 5000);
+    }
+  };
+
+  // 6. Turntable audio & beat scheduler
+  const playVinyl = () => {
+    if (playing) return;
+    setPlaying(true);
+    
+    if (vinylHintRef.current) {
+      vinylHintRef.current.style.opacity = '0';
+    }
+
+    if (tonearmRef.current) {
+      tonearmRef.current.style.transform = 'rotate(-4deg)';
+    }
+
+    setVinylZone(false);
+    vinylAudioStart();
+
+    // Notify SpotifyPlayer to transition to the platter center
+    if (vinylWrapRef.current) {
+      const vr = vinylWrapRef.current.getBoundingClientRect();
+      const platterCenter = {
+        x: vr.left + vr.width / 2,
+        y: vr.top + vr.height / 2
+      };
+      window.dispatchEvent(new CustomEvent('spotify-play-on-vinyl', {
+        detail: { platterCenter }
+      }));
+    }
+  };
+
+  const stopVinyl = () => {
+    setPlaying(false);
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('spotify-played-on-vinyl', 'false');
+    }
+    if (tonearmRef.current) {
+      tonearmRef.current.style.transform = 'rotate(34deg)';
+    }
+    if (vinylDiscRef.current) {
+      vinylDiscRef.current.style.animation = '';
+    }
+    if (vinylLabelRef.current) {
+      vinylLabelRef.current.style.background = 'radial-gradient(circle at 42% 36%,#312c3a,#1a1722 78%)';
+      vinylLabelRef.current.style.transform = '';
+    }
+    if (beatTimerRef.current) {
+      clearInterval(beatTimerRef.current);
+      beatTimerRef.current = null;
+    }
+    vinylAudioStop();
+
+    // Tell SpotifyPlayer to return home
+    window.dispatchEvent(new CustomEvent('spotify-stop-on-vinyl'));
+  };
+
+  const startBeat = (p: BeatProfile) => {
+    if (beatTimerRef.current) clearInterval(beatTimerRef.current);
+    beatTick(p);
+    beatTimerRef.current = setInterval(() => beatTick(p), 60000 / p.bpm);
+  };
+
+  const beatTick = (p: BeatProfile) => {
+    kick(p.energy);
+    
+    // Set dynamic beat scale CSS variable for notes & parent elements to pulse in sync
+    if (sceneRef.current) {
+      sceneRef.current.style.setProperty('--beat-scale', (1 + 0.18 * p.energy).toFixed(3));
+      setTimeout(() => {
+        if (sceneRef.current) {
+          sceneRef.current.style.setProperty('--beat-scale', '1');
+        }
+      }, 95);
+    }
+
+    if (vinylLabelRef.current) {
+      vinylLabelRef.current.style.transition = 'transform .07s ease-out, background .5s';
+      vinylLabelRef.current.style.transform = `scale(${(1 + 0.16 * p.energy).toFixed(3)})`;
+      
+      pulseTimerRef.current = setTimeout(() => {
+        if (vinylLabelRef.current) {
+          vinylLabelRef.current.style.transition = 'transform .26s ease-out, background .5s';
+          vinylLabelRef.current.style.transform = 'scale(1)';
+        }
+      }, 90);
+    }
+    if (vinylWrapRef.current) {
+      vinylWrapRef.current.style.transition = 'transform .07s ease-out';
+      vinylWrapRef.current.style.transform = `scale(${(1 + 0.04 * p.energy).toFixed(3)})`;
+      setTimeout(() => {
+        if (vinylWrapRef.current) {
+          vinylWrapRef.current.style.transition = 'transform .26s ease-out';
+          vinylWrapRef.current.style.transform = 'scale(1)';
+        }
+      }, 90);
+    }
+    emitRing(p);
+    
+    // Notes spawning
+    const n = 1 + Math.round(p.energy * 2);
+    for (let i = 0; i < n; i++) {
+      setTimeout(() => emitNote(p), i * (60000 / p.bpm) / (n + 1));
+    }
+    
+    // Offbeat hi-hat sounds
+    if (p.energy > 0.6) {
+      setTimeout(() => hat(p.energy), (60000 / p.bpm) / 2);
+    }
+  };
+
+  const emitRing = (p: BeatProfile) => {
+    if (!sceneRef.current || !vinylWrapRef.current) return;
+    const v = vinylWrapRef.current.getBoundingClientRect();
+    const sz = v.width * (0.55 + 0.25 * p.energy);
+    
+    const ring = document.createElement('div');
+    ring.style.cssText = `position:fixed;left:${v.left + v.width / 2 - sz / 2}px;top:${v.top + v.height / 2 - sz / 2}px;width:${sz}px;height:${sz}px;border-radius:50%;border:${(1 + 2 * p.energy).toFixed(1)}px solid rgba(${p.col},${(0.35 + 0.4 * p.energy).toFixed(2)});z-index:17;pointer-events:none;animation:ringOut ${(1.4 - 0.5 * p.energy).toFixed(2)}s ease-out forwards`;
+    
+    sceneRef.current.appendChild(ring);
+    setTimeout(() => ring.remove(), 1500);
+  };
+
+  const emitNote = (p: BeatProfile) => {
+    if (!sceneRef.current || !vinylWrapRef.current) return;
+    const v = vinylWrapRef.current.getBoundingClientRect();
+    const glyphs = ['\u266a', '\u266b', '\u2669', '\u266c'];
+    
+    const note = document.createElement('div');
+    note.textContent = glyphs[Math.floor(Math.random() * glyphs.length)];
+    
+    const x = v.left + v.width * 0.5 + (Math.random() - 0.5) * (40 + 40 * p.energy);
+    const drift = (Math.random() - 0.5) * (24 + 30 * p.energy);
+    const wiggle = (Math.random() - 0.5) * (30 + 20 * p.energy);
+    
+    // Scale rise duration based on BPM (tempo) and energy
+    const baseDur = 240 / p.bpm;
+    const dur = (baseDur * (1.2 - 0.4 * p.energy) + Math.random() * 0.4).toFixed(2);
+    
+    note.style.cssText = `position:fixed;left:${x}px;top:${v.top + 4}px;z-index:40;pointer-events:none;color:rgba(${p.col},${(0.55 + Math.random() * 0.4).toFixed(2)});font-size:${(15 + 12 * p.energy + Math.random() * 8).toFixed(0)}px;--nr:${drift}deg;--nx:${wiggle}px;animation:noteRise ${dur}s ease-out forwards`;
+    
+    sceneRef.current.appendChild(note);
+    setTimeout(() => note.remove(), parseFloat(dur) * 1000 + 200);
+  };
+
+  // 7. Polaroid Photo printing, developing, dragging, downloading
+  const seededRand = (n: number) => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  const esc = (ch: string) => {
+    return ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch;
+  };
+
+  const renderCaption = (m: PhotoModel) => {
+    const t = m.captionText || '';
+    if (!m.cap) return;
+    if (!t) {
+      m.cap.innerHTML = '';
+      return;
+    }
+    let html = '';
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (ch === ' ') {
+        html += '<span>&nbsp;</span>';
+        continue;
+      }
+      const rot = ((seededRand(m.seed + i) * 2 - 1) * 5.5).toFixed(2);
+      const dy = ((seededRand(m.seed + i + 91) * 2 - 1) * 2.6).toFixed(2);
+      const sc = (1 + (seededRand(m.seed + i + 17) * 2 - 1) * 0.09).toFixed(3);
+      html += `<span style="display:inline-block;transform:rotate(${rot}deg) translateY(${dy}px) scale(${sc})">${esc(ch)}</span>`;
+    }
+    m.cap.innerHTML = html;
+  };
+
+  const placeCaretEnd = (el: HTMLElement) => {
+    try {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      r.collapse(false);
+      const s = window.getSelection();
+      if (s) {
+        s.removeAllRanges();
+        s.addRange(r);
+      }
+    } catch (e) {}
+  };
+
+  const spawnPhoto = (url: string, fromCapture?: boolean) => {
+    if (typeof document === 'undefined') return;
+    const isMobile = window.innerWidth < 720;
+    const W = isMobile ? 150 : 196;
+    const PH = Math.round(W * 1.26);
+    const rect = cameraRef.current 
+      ? cameraRef.current.getBoundingClientRect() 
+      : { left: window.innerWidth - 200, top: window.innerHeight - 120, width: 200, bottom: window.innerHeight - 120 };
+    const slotX = rect.left + rect.width / 2 - W / 2;
+    const slotTopY = rect.top + 8;
+
+    const el = document.createElement('div');
+    el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;background:linear-gradient(#fcf9f2,#efe9dc);padding:${Math.round(W*0.055)}px ${Math.round(W*0.055)}px ${Math.round(W*0.21)}px;border-radius:3px;box-shadow:0 20px 42px -14px rgba(0,0,0,.72),0 3px 8px rgba(0,0,0,.4);pointer-events:auto;cursor:grab;touch-action:none;will-change:transform`;
+    
+    const wrap = document.createElement('div');
+    wrap.style.cssText = `position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;background:#0b0b0d;pointer-events:none`;
+    
+    const img = document.createElement('img');
+    img.src = url;
+    img.draggable = false;
+    img.style.cssText = `width:100%;height:100%;object-fit:cover;display:block;filter:${devFilter(0)}`;
+    
+    const chem = document.createElement('div');
+    chem.style.cssText = `position:absolute;inset:0;pointer-events:none;background:linear-gradient(160deg,rgba(60,90,80,.55),rgba(40,55,80,.4));mix-blend-mode:screen`;
+    
+    const grain = document.createElement('div');
+    grain.style.cssText = `position:absolute;inset:0;pointer-events:none;opacity:.6;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
+    
+    wrap.appendChild(img);
+    wrap.appendChild(chem);
+    wrap.appendChild(grain);
+    
+    const cap = document.createElement('div');
+    cap.className = 'pol-cap';
+    cap.setAttribute('contenteditable', 'true');
+    cap.setAttribute('data-ph', 'type a caption…');
+    cap.setAttribute('spellcheck', 'false');
+    cap.style.cssText = `width:100%;min-height:1em;outline:none;text-align:center;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.135)}px;line-height:1.1;color:#1c1a1e;padding-top:${Math.round(W*0.06)}px;cursor:text`;
+    
+    const tools = document.createElement('div');
+    tools.style.cssText = `position:absolute;top:6px;right:6px;display:flex;gap:5px;opacity:0;transition:opacity .2s`;
+    const dl = document.createElement('div');
+    dl.title = 'download';
+    dl.textContent = '↓';
+    dl.style.cssText = `width:26px;height:26px;border-radius:50%;background:rgba(20,18,22,.78);color:#fbf8f1;display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer`;
+    tools.appendChild(dl);
+    
+    el.appendChild(wrap);
+    el.appendChild(cap);
+    el.appendChild(tools);
+
+    const roomH = PH + 80;
+    el.style.top = 'auto';
+    el.style.bottom = '0';
+    el.style.transform = `translateY(${PH}px)`;
+    
+    const clip = document.createElement('div');
+    clip.style.cssText = `position:fixed;left:${slotX}px;top:${slotTopY - roomH}px;width:${W}px;height:${roomH}px;overflow:hidden;pointer-events:none;z-index:15`;
+    clip.appendChild(el);
+    if (sceneRef.current) {
+      sceneRef.current.appendChild(clip);
+    }
+
+    const model: PhotoModel = {
+      id: Math.random().toString(36).substr(2, 9),
+      el,
+      wrap,
+      img,
+      chem,
+      grain,
+      cap,
+      dl,
+      clip,
+      W,
+      PH,
+      slotX,
+      slotTopY,
+      x: slotX,
+      y: slotTopY - PH,
+      vx: 0,
+      vy: 0,
+      rot: 0,
+      vr: 0,
+      tx: 0,
+      ty: 0,
+      trot: 0,
+      mode: 'print',
+      printT: 0,
+      printDur: 3400,
+      develop: 0,
+      shake: 0,
+      seed: Math.random() * 997,
+      captionText: '',
+      fromCapture: !!fromCapture
+    };
+    
+    photosRef.current.push(model);
+
+    cap.addEventListener('pointerdown', e => e.stopPropagation());
+    cap.addEventListener('focus', () => {
+      cap.textContent = model.captionText || '';
+      placeCaretEnd(cap);
+    });
+    cap.addEventListener('input', () => {
+      let t = cap.textContent || '';
+      if (t.length > 30) {
+        t = t.slice(0, 30);
+        cap.textContent = t;
+        placeCaretEnd(cap);
+      }
+      model.captionText = t;
+    });
+    cap.addEventListener('blur', () => {
+      renderCaption(model);
+    });
+    dl.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      downloadPhoto(model);
+    });
+    el.addEventListener('mouseenter', () => {
+      tools.style.opacity = '1';
+    });
+    el.addEventListener('mouseleave', () => {
+      tools.style.opacity = '0';
+    });
+
+    bindDrag(model);
+    printSound(model.printDur / 1000);
+    setHasPhotos(true);
+    ensureLoop();
+  };
+
+  const devFilter = (d: number) => {
+    const b = (2.15 - 1.15 * d).toFixed(3);
+    const c = (0.34 + 0.66 * d).toFixed(3);
+    const s = (Math.min(1, d * 1.05)).toFixed(3);
+    const blur = ((1 - d) * 2.6).toFixed(2);
+    const sep = ((1 - d) * 0.55).toFixed(3);
+    return `brightness(${b}) contrast(${c}) saturate(${s}) sepia(${sep}) blur(${blur}px)`;
+  };
+
+  const updateDevelop = (m: PhotoModel) => {
+    if (m.develop < 1) {
+      m.img.style.filter = devFilter(m.develop);
+      m.chem.style.opacity = String((1 - m.develop) * 0.85);
+      m.grain.style.opacity = String((1 - m.develop) * 0.6);
+    } else if (!m.dDone) {
+      m.dDone = true;
+      m.img.style.filter = 'none';
+      m.chem.style.opacity = '0';
+      m.grain.style.opacity = '0.12';
+    }
+  };
+
+  const bringFront = (m: PhotoModel) => {
+    zTopRef.current = zTopRef.current + 1;
+    m.el.style.zIndex = String(zTopRef.current);
+  };
+
+  const finishPrint = (m: PhotoModel) => {
+    const sx = m.slotX;
+    const sy = m.slotTopY - m.PH;
+    if (m.clip && m.clip.parentNode) {
+      m.clip.parentNode.removeChild(m.clip);
+    }
+    m.el.style.left = '0';
+    m.el.style.bottom = 'auto';
+    m.el.style.top = '0';
+    if (photoLayerRef.current) {
+      photoLayerRef.current.appendChild(m.el);
+    }
+    m.x = sx;
+    m.y = sy;
+    m.rot = 0;
+    m.el.style.transform = `translate(${sx}px,${sy}px) rotate(0deg)`;
+    const containerEl = sceneRef.current;
+    const cWidth = containerEl ? containerEl.clientWidth : window.innerWidth;
+    const cHeight = containerEl ? containerEl.clientHeight : window.innerHeight;
+    
+    const isMobile = cWidth < 720;
+    const targetX = isMobile ? cWidth * 0.5 : cWidth * 0.5 - 200;
+    const targetY = isMobile ? cHeight - m.PH - 220 : cHeight - m.PH - 75;
+    
+    m.tx = Math.min(cWidth - m.W - 14, Math.max(14, targetX - m.W * 0.5 + (Math.random() - 0.5) * 50));
+    m.ty = Math.min(cHeight - m.PH - 14, Math.max(14, targetY + (Math.random() - 0.5) * 30));
+    m.trot = (Math.random() - 0.5) * 11;
+    m.mode = 'settle';
+    m.vx = 0;
+    m.vy = 0;
+    m.vr = (Math.random() - 0.5) * 1.2;
+    bringFront(m);
+    thunk(66, 0.13, 0.28);
+    
+    if (m.fromCapture) {
+      m.fromCapture = false;
+      setPhase('viewfinder');
+      const isDemo = camLabel === 'no camera — demo frame';
+      setCamLabel(isDemo ? 'no camera — demo frame' : 'tap the shutter');
+    }
+  };
+
+  const ensureLoop = () => {
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(tick);
+    }
+  };
+
+  const tick = (now: number) => {
+    const last = lastTimeRef.current || now;
+    const dt = Math.min(40, now - last);
+    lastTimeRef.current = now;
+    const f = dt / 16.667;
+    let active = false;
+    const photos = photosRef.current || [];
+    const containerEl = sceneRef.current;
+    const Wd = containerEl ? containerEl.clientWidth : window.innerWidth;
+    const Hd = containerEl ? containerEl.clientHeight : window.innerHeight;
+
+    for (const m of photos) {
+      if (m.mode === 'print') {
+        m.printT += dt;
+        const p = Math.min(1, m.printT / m.printDur);
+        const e = 1 - Math.pow(1 - p, 2.6);
+        m.el.style.transform = `translateY(${(m.PH * (1 - e)).toFixed(2)}px)`;
+        if (p >= 1) finishPrint(m);
+        active = true;
+      } else if (m.mode === 'settle') {
+        const k = 0.05;
+        m.vx = (m.vx + (m.tx - m.x) * k) * 0.85;
+        m.vy = (m.vy + (m.ty - m.y) * k) * 0.85;
+        m.vr = (m.vr + (m.trot - m.rot) * 0.05) * 0.85;
+        m.x += m.vx * f;
+        m.y += m.vy * f;
+        m.rot += m.vr * f;
+        
+        if (Math.abs(m.tx - m.x) < 0.5 && Math.abs(m.ty - m.y) < 0.5 && Math.hypot(m.vx, m.vy) < 0.22) {
+          m.mode = 'rest';
+          m.rot = m.trot;
+        }
+        m.el.style.transform = `translate(${m.x}px,${m.y}px) rotate(${m.rot}deg)`;
+        active = true;
+      } else if (m.mode === 'fling') {
+        m.x += m.vx * f;
+        m.y += m.vy * f;
+        m.rot += m.vr * f;
+        m.vx *= Math.pow(0.95, f);
+        m.vy *= Math.pow(0.95, f);
+        m.vr *= Math.pow(0.92, f);
+        
+        const containerRect = containerEl ? containerEl.getBoundingClientRect() : { left: 0, top: 0 };
+        const minX = -containerRect.left + 12;
+        const maxX = window.innerWidth - containerRect.left - m.W - 12;
+        const minY = -containerRect.top - window.scrollY + 12;
+        const maxY = document.documentElement.scrollHeight - (containerRect.top + window.scrollY) - m.PH - 12;
+
+        if (m.x < minX) {
+          m.x = minX;
+          m.vx = -m.vx * 0.42;
+        }
+        if (m.x > maxX) {
+          m.x = maxX;
+          m.vx = -m.vx * 0.42;
+        }
+        if (m.y < minY) {
+          m.y = minY;
+          m.vy = -m.vy * 0.42;
+        }
+        if (m.y > maxY) {
+          m.y = maxY;
+          m.vy = -m.vy * 0.42;
+        }
+        if (Math.hypot(m.vx, m.vy) < 0.25 && Math.abs(m.vr) < 0.15) {
+          m.mode = 'rest';
+        }
+        m.el.style.transform = `translate(${m.x}px,${m.y}px) rotate(${m.rot}deg)`;
+        active = true;
+      } else if (m.mode === 'drag') {
+        active = true;
+      }
+
+      if (m.develop < 1) {
+        m.develop = Math.min(1, m.develop + (dt / 13000) + (m.shake * dt / 4000));
+        m.shake *= Math.pow(0.9, f);
+        active = true;
+      }
+      updateDevelop(m);
+    }
+
+    if (active) {
+      rafRef.current = requestAnimationFrame(tick);
+    } else {
+      rafRef.current = null;
+      lastTimeRef.current = null;
+    }
+  };
+
+  const downloadPhoto = async (m: PhotoModel) => {
+    if (typeof document === 'undefined') return;
+    try {
+      await (document as any).fonts.ready;
+    } catch (e) {}
+    
+    const W = 720;
+    const pad = 44;
+    const imgS = W - pad * 2;
+    const capH = 168;
+    const H = pad + imgS + capH;
+    
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#fcf9f2');
+    g.addColorStop(1, '#efe9dc');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    await new Promise<void>(resolve => {
+      im.onload = () => resolve();
+      im.onerror = () => resolve();
+      im.src = m.img.src;
+    });
+    
+    ctx.fillStyle = '#0b0b0d';
+    ctx.fillRect(pad, pad, imgS, imgS);
+    try {
+      ctx.drawImage(im, pad, pad, imgS, imgS);
+    } catch (e) {}
+    
+    const text = (m.captionText || '').trim();
+    if (text) {
+      const fs = 58;
+      ctx.fillStyle = '#1c1a1e';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.font = `${fs}px 'Shadows Into Light Two', cursive`;
+      
+      const widths = [];
+      let total = 0;
+      for (const ch of text) {
+        const wch = ctx.measureText(ch).width;
+        widths.push(wch);
+        total += wch;
+      }
+      
+      let x = (W - total) / 2;
+      const baseY = pad + imgS + capH * 0.56;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const wch = widths[i];
+        const rot = (seededRand(m.seed + i) * 2 - 1) * 5.5 * Math.PI / 180;
+        const dy = (seededRand(m.seed + i + 91) * 2 - 1) * fs * 0.11;
+        ctx.save();
+        ctx.translate(x + wch / 2, baseY + dy);
+        ctx.rotate(rot);
+        ctx.fillText(ch, -wch / 2, 0);
+        ctx.restore();
+        x += wch;
+      }
+    }
+    
+    const a = document.createElement('a');
+    a.download = 'polaroid.png';
+    a.href = c.toDataURL('image/png');
+    a.click();
+  };
+
+  const clearDesk = () => {
+    photosRef.current.forEach(m => {
+      if (m.clip && m.clip.parentNode) {
+        m.clip.parentNode.removeChild(m.clip);
+      } else if (m.el && m.el.parentNode) {
+        m.el.parentNode.removeChild(m.el);
+      }
+    });
+    photosRef.current = [];
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    lastTimeRef.current = null;
+    setHasPhotos(false);
+  };
+
+  return (
+    <div
+      ref={sceneRef}
+      className="relative text-[#e7a3e6] select-none mt-4"
+      style={{
+        width: '100vw',
+        marginLeft: 'calc(-50vw + 50%)',
+        height: isMobile ? '480px' : '350px'
+      }}
+    >
+
+      <div 
+        className="absolute z-[18]"
+        style={{
+          left: isMobile ? '50%' : 'calc(50% - 200px)',
+          transform: 'translateX(-50%)',
+          bottom: isMobile ? '230px' : '50px',
+          width: '252px'
+        }}
+      >
+        <div style={{ perspective: '1500px' }}>
+          <div
+            ref={vinylTiltRef}
+            style={{
+              position: 'relative',
+              transformStyle: 'preserve-3d',
+              transform: 'rotateX(56deg) rotateZ(4deg)',
+              transition: 'transform .6s cubic-bezier(.4,0,.2,1)'
+            }}
+          >
+            {/* Shadows & Extrusions */}
+            <div className="absolute left-[-8px] top-[10px] width-[268px] height-[218px] rounded-[22px] bg-black/55 blur-[22px]" style={{ width: '268px', height: '218px', transform: 'translateZ(-8px)' }} />
+            {renderExtrusion(252, 210, 16, 13, 2.2, 0, '#211e29', '#08080c')}
+            
+            {/* Turntable Plinth */}
+            <div 
+              style={{
+                position: 'relative',
+                width: '252px',
+                height: '210px',
+                borderRadius: '16px',
+                background: 'linear-gradient(152deg,#272430 0%,#1a1820 60%,#121017 100%)',
+                border: '1px solid rgba(255,255,255,.06)',
+                boxShadow: 'inset 0 2px 1px rgba(255,255,255,.06),inset 0 -8px 16px rgba(0,0,0,.55),0 6px 14px rgba(0,0,0,.4)'
+              }}
+            >
+              {/* Platter Recess */}
+              <div style={{ position: 'absolute', left: '13px', top: '13px', width: '184px', height: '184px', borderRadius: '50%', background: 'radial-gradient(circle at 50% 45%,#201f25,#0c0c10)', boxShadow: 'inset 0 0 16px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.04)' }} />
+              
+              {/* Vinyl record disc */}
+              <div ref={vinylWrapRef} id="vinyl-record-platter" style={{ position: 'absolute', left: '18px', top: '18px', width: '174px', height: '174px' }}>
+                <div
+                  ref={vinylDiscRef}
+                  onClick={tapRecord}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    background: 'repeating-radial-gradient(circle at 50% 50%,#161618 0 1.5px,#0b0b0d 1.5px 3.5px),radial-gradient(circle at 40% 32%,#2b2b31,#07070a 74%)',
+                    boxShadow: '0 5px 12px rgba(0,0,0,.5),inset 0 0 22px rgba(0,0,0,.6)'
+                  }}
+                >
+                  {/* Glossy Reflection Sheen */}
+                  <div style={{ position: 'absolute', inset: '7%', borderRadius: '50%', background: 'conic-gradient(from 210deg,rgba(255,255,255,0) 0deg,rgba(255,255,255,.09) 36deg,rgba(255,255,255,0) 84deg,rgba(255,255,255,0) 360deg)', pointerEvents: 'none' }} />
+                  
+                  {/* Label containing cover art */}
+                  <div
+                    ref={vinylLabelRef}
+                    style={{
+                      position: 'absolute',
+                      inset: '34%',
+                      borderRadius: '50%',
+                      background: 'radial-gradient(circle at 42% 36%,#312c3a,#1a1722 78%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      boxShadow: 'inset 0 0 7px rgba(0,0,0,.6)',
+                      transition: 'background .5s'
+                    }}
+                  >
+                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#0a090d', boxShadow: 'inset 0 0 2px rgba(0,0,0,.9)' }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Tonearm */}
+              <div
+                ref={tonearmRef}
+                style={{
+                  position: 'absolute',
+                  top: '8px',
+                  right: '8px',
+                  width: '102px',
+                  height: '18px',
+                  transformOrigin: 'calc(100% - 9px) 9px',
+                  transform: 'rotate(40deg)',
+                  transition: 'transform .9s cubic-bezier(.5,.05,.2,1)',
+                  zIndex: 5,
+                  pointerEvents: 'none'
+                }}
+              >
+                <div style={{ position: 'absolute', right: 0, top: '-2px', width: '22px', height: '22px', borderRadius: '50%', background: 'radial-gradient(circle at 38% 30%,#43434c,#1c1c22)', boxShadow: '0 2px 4px rgba(0,0,0,.6)' }} />
+                <div style={{ position: 'absolute', right: '8px', top: '7px', width: '86px', height: '4px', borderRadius: '2px', background: 'linear-gradient(#d4d4da,#8c8c94)', boxShadow: '0 1px 2px rgba(0,0,0,.5)' }} />
+                <div style={{ position: 'absolute', left: 0, top: '3px', width: '13px', height: '11px', borderRadius: '2px', background: 'linear-gradient(#2a2a30,#15151a)' }} />
+              </div>
+              
+              {/* Controls detail */}
+              <div style={{ position: 'absolute', right: '13px', bottom: '13px', width: '28px', height: '28px', borderRadius: '50%', background: 'radial-gradient(circle at 38% 32%,#48444f,#23212a)', boxShadow: '0 2px 3px rgba(0,0,0,.55),inset 0 1px 1px rgba(255,255,255,.12)' }} />
+              <div style={{ position: 'absolute', right: '50px', bottom: '18px', width: '30px', height: '8px', borderRadius: '4px', background: '#0e0d12', boxShadow: 'inset 0 1px 2px rgba(0,0,0,.85)' }} />
+            </div>
+          </div>
+        </div>
+        <div ref={vinylHintRef} className="absolute left-0 right-0 bottom-[calc(100%+14px)] text-center text-[13px] font-semibold tracking-wider text-[#6f5a6d] opacity-0 transition-opacity duration-300 pointer-events-none">
+          drag the spotify widget here
+        </div>
+      </div>
+
+      {/* 6. Desk Clear / Tidy up button */}
+      <div
+        ref={clearRef}
+        onClick={clearDesk}
+        className="absolute top-6 right-7 text-[13px] font-semibold tracking-wide text-[#6f5a6d] border border-[#2a2630] rounded-full p-[8px_14px] cursor-pointer transition-all duration-300 hover:text-[#e7a3e6] hover:border-[#5a4a58] z-[50]"
+        style={{
+          opacity: hasPhotos ? 1 : 0,
+          pointerEvents: hasPhotos ? 'auto' : 'none'
+        }}
+      >
+        clean up the polaroid mess
+      </div>
+
+      {/* 7. Developing photo output layer */}
+      <div ref={photoLayerRef} className="absolute inset-0 pointer-events-none z-[30]" />
+
+      {/* 8. Polaroid Camera block */}
+      <div 
+        onPointerDown={onCamPointerDown}
+        onPointerMove={onCamPointerMove}
+        onPointerUp={onCamPointerUp}
+        onPointerCancel={onCamPointerUp}
+        className={`absolute z-[20] ${isCamDragging ? 'cursor-grabbing' : (cameraActive ? 'cursor-grab' : '')}`}
+        style={{
+          left: isMobile ? '50%' : 'auto',
+          right: isMobile ? 'auto' : (cameraActive ? '48px' : '10vw'),
+          transform: isMobile 
+            ? `translateX(-50%) translate3d(${camPos.x}px, ${camPos.y}px, 0)` 
+            : `translate3d(${camPos.x}px, ${camPos.y}px, 0)`,
+          bottom: isMobile ? '40px' : (cameraActive ? '48px' : '50px'),
+          perspective: '1500px',
+          transition: isCamDragging 
+            ? 'none' 
+            : 'left 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), right 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), bottom 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          touchAction: cameraActive ? 'none' : 'auto'
+        }}
+      >
+        <div
+          ref={camTiltRef}
+          style={{
+            position: 'relative',
+            width: '200px',
+            height: '182px',
+            transformStyle: 'preserve-3d',
+            transform: REST_TILT,
+            transition: 'transform .7s cubic-bezier(.34,1.06,.5,1)'
+          }}
+        >
+          {/* Shadow & Extrusions */}
+          <div className="absolute left-[-14px] top-[14px] width-[228px] height-[200px] rounded-[22px] bg-black/55 blur-[22px]" style={{ width: '228px', height: '200px', transform: 'translateZ(-12px)' }} />
+          <div
+            ref={flipInnerRef}
+            style={{
+              position: 'relative',
+              width: '200px',
+              height: '182px',
+              transformStyle: 'preserve-3d',
+              transition: 'transform .8s cubic-bezier(.6,.02,.15,1)'
+            }}
+          >
+            {renderExtrusion(200, 182, 18, 12, 1, 6, '#ece5d4', '#ddd4bf')}
+
+            {/* A. Front Face */}
+            <div
+              ref={cameraRef}
+              onClick={tapCamera}
+              className="absolute inset-0 bg-gradient-to-br from-[#f7f4ec] via-[#ece6d8] to-[#ddd5c4] border border-black/15 shadow-[inset_0_2px_1px_rgba(255,255,255,0.7),inset_0_-2px_5px_rgba(0,0,0,0.06)] hover:translate-z-[16px] hover:translate-y-[-5px] transition-transform duration-350 cursor-pointer"
+              style={{
+                borderRadius: '18px',
+                transform: 'translateZ(8px)',
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+              }}
+            >
+              {/* Rainbow Stripe */}
+              <div className="absolute left-3.5 top-4 bottom-7.5 w-3.25 rounded-sm bg-gradient-to-b from-[#2c9fd6] via-[#54b85a] to-[#df4e39] shadow-[inset_0_0_2px_rgba(0,0,0,0.25),0_1px_1px_rgba(0,0,0,0.1)]" style={{ width: '13px', bottom: '30px' }} />
+              {/* Viewfinder bump */}
+              <div className="absolute top-3.25 left-1/2 -translate-x-[26%] w-5 h-2.75 rounded-sm bg-[#16151a] shadow-[inset_0_0_3px_rgba(255,255,255,0.12)]" style={{ width: '20px', height: '11px' }} />
+              {/* Flash window */}
+              <div className="absolute top-4 right-4 w-9 h-3.75 rounded-sm bg-gradient-to-b from-[#dfe6ea] to-[#aeb7bd] border border-black/18 shadow-[inset_0_1px_2px_rgba(255,255,255,0.6)]" style={{ width: '36px', height: '15px' }} />
+              {/* Led Dot */}
+              <div className="absolute top-[19px] right-[58px] w-1.5 h-1.5 rounded-full bg-[#e0503a] shadow-[0_0_5px_rgba(224,80,58,0.7)]" style={{ width: '6px', height: '6px' }} />
+              
+              {/* Lens */}
+              <div className="absolute top-7.5 left-1/2 -translate-x-[22%] w-[92px] h-[92px] rounded-full bg-radial from-[#34343a] via-[#16161a_58%] to-[#09090c] border-2 border-[#0c0c0e] shadow-[0_6px_12px_rgba(0,0,0,0.5),inset_0_2px_7px_rgba(255,255,255,0.1),inset_0_-5px_12px_rgba(0,0,0,0.7)]" style={{ top: '30px' }}>
+                <div className="absolute inset-[11px] rounded-full bg-radial from-[#52525a] to-[#222226_72%] shadow-[inset_0_0_9px_rgba(0,0,0,0.75)]" />
+                <div className="absolute inset-[23px] rounded-full bg-radial from-[#3d4f6e] to-[#0b0f18_70%]" />
+                <div className="absolute inset-[23px] rounded-full bg-radial from-[rgba(231,163,230,0.45)] to-[rgba(231,163,230,0)_55%] animate-[lensGlow_3.6s_ease-in-out_infinite]" />
+                <div className="absolute top-8.5 left-7.5 w-3.25 h-3.25 rounded-full bg-white/40 blur-[1.5px]" style={{ top: '34px', left: '30px', width: '13px', height: '13px' }} />
+              </div>
+              
+              {/* Shutter */}
+              <div className="absolute bottom-7.5 right-5.5 w-5.5 h-5.5 rounded-full bg-radial from-[#ff6b54] to-[#c5331f] border border-black/30 shadow-[0_2px_4px_rgba(0,0,0,0.4),inset_0_1px_2px_rgba(255,255,255,0.4)]" style={{ bottom: '30px', right: '22px', width: '22px', height: '22px' }} />
+              
+              {/* Wordmark */}
+              <div className="absolute left-[18px] bottom-3.5 text-[8px] tracking-[3px] font-bold text-black/40 uppercase font-sans" style={{ bottom: '14px' }}>
+                instant
+              </div>
+              {/* Film slot */}
+              <div className="absolute bottom-[7px] left-4 w-[168px] h-1.5 rounded-sm bg-[#0a0a0c] shadow-[inset_0_2px_3px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.4)]" style={{ left: '16px' }} />
+            </div>
+
+            {/* B. Back Face (Selfie Viewfinder screen) */}
+            <div
+              ref={backRef}
+              className="absolute inset-0 bg-gradient-to-br from-[#f5f1e8] via-[#e7e0d1] to-[#d6cdbb] border border-black/16 shadow-[inset_0_2px_1px_rgba(255,255,255,0.7),inset_0_-2px_5px_rgba(0,0,0,0.08)] transition-opacity duration-200"
+              style={{
+                borderRadius: '18px',
+                transform: 'rotateY(180deg) translateZ(8px)',
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
+                opacity: 0,
+                overflow: 'hidden'
+              }}
+            >
+              <div className="absolute top-[11px] left-3 right-3 h-[115px] rounded-lg bg-[#0a0a0e] p-[5px] shadow-[inset_0_2px_9px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] border border-black/50" style={{ left: '12px', right: '12px' }}>
+                <div className="relative w-full h-full rounded-[3px] overflow-hidden bg-[#05050a]">
+                  <video ref={videoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
+                  <div ref={flashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
+                  <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-white/10 via-transparent to-black/24" />
+                  <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.13)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-40" />
+                  <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_20px_rgba(0,0,0,0.65)]" />
+                  
+                  {/* REC indicator */}
+                  <div className="absolute top-[6px] left-[7px] flex items-center gap-[4px]">
+                    <div className="w-[6px] h-[6px] rounded-full bg-[#ff4b3a] shadow-[0_0_6px_rgba(255,75,58,0.9)] animate-[recBlink_1.4s_steps(1)_infinite]" />
+                    <span className="text-[8px] font-bold tracking-wider text-white/85">REC</span>
+                  </div>
+                  
+                  {/* Flip button in top-right */}
+                  <div 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      flipCamera();
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="absolute top-[6px] right-[8px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
+                  >
+                    ⇄ FLIP
+                  </div>
+                  
+                  {/* Mode selector: Color / B&W */}
+                  <div 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsBW(prev => !prev);
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="absolute bottom-[6px] left-[7px] flex items-center gap-[4px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
+                  >
+                    <span className={isBW ? "text-white/45" : "text-[#54b85a]"}>COLOR</span>
+                    <span className="text-white/30">/</span>
+                    <span className={isBW ? "text-[#ff6f58]" : "text-white/45"}>B&W</span>
+                  </div>
+
+                  {/* Demo label if applicable */}
+                  {camLabel.includes('demo') && (
+                    <div className="absolute bottom-[6px] right-[8px] text-[8px] font-bold text-white/40 tracking-wider">
+                      DEMO
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              {/* Back Face Button deck */}
+              <div className="absolute left-0 right-0 bottom-0 h-12 flex items-center justify-between px-[15px]">
+                <div 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    enterFullscreen();
+                  }} 
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="w-[31px] h-[31px] rounded-[7px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[15px] font-bold cursor-pointer active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                >
+                  ⤢
+                </div>
+                <div 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    capture();
+                  }} 
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="w-[40px] h-[40px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] cursor-pointer active:scale-[0.88] transition-transform" 
+                />
+                <div 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeViewfinder();
+                  }} 
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="w-[31px] h-[31px] rounded-[7px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold cursor-pointer active:translate-y-[1.5px]"
+                >
+                  ✕
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      {/* 9. Fullscreen viewfinder overlay */}
+      {fullscreen && (
+        <div className="fixed inset-0 z-[70] bg-[#08070a] overflow-hidden w-screen h-screen">
+          <video ref={fsVideoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
+          <div ref={fsFlashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
+          <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_160px_rgba(0,0,0,0.6)]" />
+          <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.07)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-50" />
+          
+          <div className="absolute top-0 inset-x-0 p-[clamp(16px,3vh,28px)_clamp(18px,4vw,40px)] flex items-center justify-between z-10">
+            <div className="flex items-center gap-[8px]">
+              <div className="w-[9px] h-[9px] rounded-full bg-[#ff4b3a] shadow-[0_0_8px_rgba(255,75,58,0.9)] animate-[recBlink_1.4s_steps(1)_infinite]" />
+              <span className="text-[13px] font-extrabold tracking-widest text-white/90">REC</span>
+            </div>
+            
+            <div onClick={exitFullscreen} className="flex items-center gap-[8px] p-[9px_16px] rounded-lg bg-[#141218]/55 border border-white/18 text-white text-[13px] font-semibold tracking-wide cursor-pointer backdrop-blur-md hover:bg-[#1c1a22]/70 transition-colors">
+              ⤡ minimize
+            </div>
+          </div>
+
+          {/* Fullscreen Mode selector (Color / B&W) */}
+          <div 
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsBW(prev => !prev);
+            }}
+            className="absolute bottom-[clamp(36px,6vh,60px)] left-[calc(50%-110px)] -translate-x-1/2 z-10 p-[10px_16px] rounded-full bg-black/60 border border-white/15 text-white/95 text-[12px] font-bold tracking-wider cursor-pointer backdrop-blur-md hover:bg-black/80 transition-all active:scale-95 select-none"
+          >
+            <span className={isBW ? "text-white/40" : "text-[#54b85a]"}>COLOR</span>
+            <span className="mx-1.5 text-white/20">|</span>
+            <span className={isBW ? "text-[#ff6f58]" : "text-white/40"}>B&W</span>
+          </div>
+
+          <div
+            onClick={capture}
+            className="absolute bottom-[clamp(28px,5vh,52px)] left-1/2 -translate-x-1/2 rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-4 border-white/85 cursor-pointer shadow-[0_8px_26px_rgba(0,0,0,0.55),inset_0_2px_4px_rgba(255,255,255,0.5),0_0_0_6px_rgba(255,255,255,0.12)] active:scale-90 transition-transform z-10"
+            style={{
+              width: 'clamp(68px,10vw,88px)',
+              height: 'clamp(68px,10vw,88px)',
+            }}
+          />
+
+          {/* Fullscreen Flip button */}
+          <div 
+            onClick={(e) => {
+              e.stopPropagation();
+              flipCamera();
+            }}
+            className="absolute bottom-[clamp(36px,6vh,60px)] right-[calc(50%-110px)] translate-x-1/2 z-10 p-[10px_18px] rounded-full bg-black/60 border border-white/15 text-white/95 text-[12px] font-bold tracking-wider cursor-pointer backdrop-blur-md hover:bg-black/80 transition-all active:scale-95 select-none"
+          >
+            ⇄ FLIP
+          </div>
+        </div>
+      )}
+
+
+
+      {/* 10. Global Custom CSS Animations in style tag */}
+      <style dangerouslySetInnerHTML={{
+        __html: `
+          @keyframes lensGlow {
+            0%, 100% { opacity: 0.45; }
+            50% { opacity: 0.85; }
+          }
+          @keyframes recBlink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.12; }
+          }
+          @keyframes spin {
+            to { transform: rotate(360deg); }
+          }
+          @keyframes noteRise {
+            0% { opacity: 0; transform: translateY(0) translateX(0) rotate(0deg) scale(calc(var(--beat-scale, 1) * 0.6)); }
+            16% { opacity: 1; }
+            50% { transform: translateY(-46px) translateX(var(--nx, 10px)) rotate(calc(var(--nr, 8deg) * 0.5)) scale(calc(var(--beat-scale, 1) * 1)); }
+            100% { opacity: 0; transform: translateY(-92px) translateX(calc(var(--nx, 10px) * -0.5)) rotate(var(--nr, 8deg)) scale(calc(var(--beat-scale, 1) * 1.25)); }
+          }
+          @keyframes ringOut {
+            0% { opacity: 0.45; transform: scale(0.35); }
+            100% { opacity: 0; transform: scale(1.9); }
+          }
+          .pol-cap:empty:before {
+            content: attr(data-ph);
+            color: rgba(20,18,22,.32);
+          }
+          .pol-cap:focus:empty:before {
+            content: '';
+          }
+        `
+      }} />
+    </div>
+  );
+}

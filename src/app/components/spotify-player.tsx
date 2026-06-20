@@ -12,6 +12,9 @@ interface SpotifyData {
     spotifyUrl?: string;
     progressMs?: number;
     durationMs?: number;
+    tempo?: number;
+    energy?: number;
+    danceability?: number;
 }
 
 interface SpotifyPlayerProps {
@@ -26,10 +29,97 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
     const progressRef = useRef<number>(0);
     const isAmbientPlayingRef = useRef(false);
 
+    // Drag and drop states
+    const cardRef = useRef<HTMLDivElement>(null);
+    const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+    const [isPlayedOnVinyl, setIsPlayedOnVinyl] = useState(() => {
+        if (typeof window !== 'undefined') {
+            return sessionStorage.getItem('spotify-played-on-vinyl') === 'true';
+        }
+        return false;
+    });
+    const [targetPlatterPos, setTargetPlatterPos] = useState<{ dx: number; dy: number } | null>(null);
+    const [isVinylWaiting, setIsVinylWaiting] = useState(false);
+
+    const dragStartRef = useRef({ x: 0, y: 0 });
+    const dragOffsetRef = useRef({ x: 0, y: 0 });
+    const isDraggingRef = useRef(false);
+    const hasDraggedRef = useRef(false);
+    const isPlayedOnVinylRef = useRef(false);
+    const targetPlatterPosRef = useRef<{ dx: number; dy: number } | null>(null);
+
+    useEffect(() => {
+        isPlayedOnVinylRef.current = isPlayedOnVinyl;
+        if (typeof window !== 'undefined') {
+            sessionStorage.setItem('spotify-played-on-vinyl', isPlayedOnVinyl ? 'true' : 'false');
+        }
+    }, [isPlayedOnVinyl]);
+
+    useEffect(() => {
+        targetPlatterPosRef.current = targetPlatterPos;
+    }, [targetPlatterPos]);
+
+    const recalculatePlatterPosition = () => {
+        const cardEl = cardRef.current;
+        const platterEl = document.getElementById("vinyl-record-platter");
+        if (cardEl && platterEl) {
+            const platterRect = platterEl.getBoundingClientRect();
+            const cardRect = cardEl.getBoundingClientRect();
+            
+            const currentDx = targetPlatterPosRef.current ? targetPlatterPosRef.current.dx : 0;
+            const currentDy = targetPlatterPosRef.current ? targetPlatterPosRef.current.dy : 0;
+            
+            const homeLeft = cardRect.left - currentDx;
+            const homeTop = cardRect.top - currentDy;
+            
+            const homeCenterX = homeLeft + cardRect.width / 2;
+            const homeCenterY = homeTop + cardRect.height / 2;
+            
+            const platterCenterX = platterRect.left + platterRect.width / 2;
+            const platterCenterY = platterRect.top + platterRect.height / 2;
+            
+            const dx = platterCenterX - homeCenterX;
+            const dy = platterCenterY - homeCenterY;
+            
+            setTargetPlatterPos({ dx, dy });
+        }
+    };
+
+    useEffect(() => {
+        if (!isPlayedOnVinyl) return;
+        
+        const update = () => {
+            recalculatePlatterPosition();
+        };
+        
+        const timer1 = setTimeout(update, 50);
+        const timer2 = setTimeout(update, 350);
+        const timer3 = setTimeout(update, 800);
+        
+        window.addEventListener('resize', update);
+        window.addEventListener('scroll', update);
+        return () => {
+            clearTimeout(timer1);
+            clearTimeout(timer2);
+            clearTimeout(timer3);
+            window.removeEventListener('resize', update);
+            window.removeEventListener('scroll', update);
+        };
+    }, [isPlayedOnVinyl]);
+
     useEffect(() => {
         const handleAmbient = (e: any) => { isAmbientPlayingRef.current = e.detail; };
         window.addEventListener('ambient-audio-state', handleAmbient);
         return () => window.removeEventListener('ambient-audio-state', handleAmbient);
+    }, []);
+
+    useEffect(() => {
+        const handleWaiting = (e: any) => {
+            setIsVinylWaiting(e.detail.waiting);
+        };
+        window.addEventListener('vinyl-waiting-for-card', handleWaiting);
+        return () => window.removeEventListener('vinyl-waiting-for-card', handleWaiting);
     }, []);
 
     const fetchNowPlaying = async () => {
@@ -46,6 +136,9 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                 return json;
             });
             lastUpdateRef.current = Date.now();
+
+            // Share Spotify track data with DeskScene!
+            window.dispatchEvent(new CustomEvent('spotify-data-updated', { detail: json }));
         } catch (e) {
             console.error("Failed to fetch Spotify status", e);
         }
@@ -69,17 +162,13 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
             const delta = now - lastUpdateRef.current;
             lastUpdateRef.current = now;
 
-            // Cap delta to prevent massive jumps when returning to a backgrounded tab
             const cappedDelta = Math.min(delta, 100);
-
-            // Update Rotation (90 deg/sec)
             const degreesPerMs = 90 / 1000;
             rotationRef.current = (rotationRef.current + cappedDelta * degreesPerMs) % 360;
 
             const el = document.getElementById('spotify-vinyl');
             if (el) el.style.transform = `rotate(${rotationRef.current}deg)`;
 
-            // Update Progress Bar ONLY if actually playing
             if (data?.isPlaying && data.durationMs) {
                 progressRef.current += cappedDelta;
                 const percentage = Math.min(1, progressRef.current / data.durationMs);
@@ -93,7 +182,6 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                 }
             }
         } else {
-            // Keep lastUpdateRef fresh so delta doesn't explode when we start spinning
             lastUpdateRef.current = Date.now();
         }
         
@@ -108,7 +196,126 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
         };
     }, [data?.isPlaying, data?.durationMs]);
 
-    // Map variables clearly to safely handle the INITIAL LOAD state without returning null
+    // Handle play on vinyl / stop on vinyl events from DeskScene
+    useEffect(() => {
+        const handlePlayOnVinyl = (e: any) => {
+            const platterCenter = e.detail.platterCenter;
+            const cardEl = cardRef.current;
+            if (cardEl && platterCenter) {
+                const rect = cardEl.getBoundingClientRect();
+                const homeLeft = rect.left - dragOffsetRef.current.x;
+                const homeTop = rect.top - dragOffsetRef.current.y;
+                const homeCenterX = homeLeft + rect.width / 2;
+                const homeCenterY = homeTop + rect.height / 2;
+                
+                const dx = platterCenter.x - homeCenterX;
+                const dy = platterCenter.y - homeCenterY;
+                
+                setTargetPlatterPos({ dx, dy });
+                setIsPlayedOnVinyl(true);
+                
+                window.dispatchEvent(new CustomEvent('request-ambient-play'));
+            }
+        };
+
+        const handleStopOnVinyl = () => {
+            setIsPlayedOnVinyl(false);
+            setTargetPlatterPos(null);
+            setDragOffset({ x: 0, y: 0 });
+            dragOffsetRef.current = { x: 0, y: 0 };
+            window.dispatchEvent(new CustomEvent('request-ambient-stop'));
+        };
+
+        window.addEventListener('spotify-play-on-vinyl', handlePlayOnVinyl);
+        window.addEventListener('spotify-stop-on-vinyl', handleStopOnVinyl);
+        return () => {
+            window.removeEventListener('spotify-play-on-vinyl', handlePlayOnVinyl);
+            window.removeEventListener('spotify-stop-on-vinyl', handleStopOnVinyl);
+        };
+    }, []);
+
+    // Pointer events for dragging
+    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (isPlayedOnVinyl) return;
+        if (e.button !== 0) return; // left click only
+        
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        
+        setIsDragging(true);
+        isDraggingRef.current = true;
+        hasDraggedRef.current = false;
+        dragStartRef.current = { x: e.clientX, y: e.clientY };
+        
+        window.dispatchEvent(new CustomEvent('spotify-drag-start'));
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isDraggingRef.current) return;
+        
+        const dx = e.clientX - dragStartRef.current.x;
+        const dy = e.clientY - dragStartRef.current.y;
+        
+        if (Math.hypot(dx, dy) > 5) {
+            hasDraggedRef.current = true;
+        }
+        
+        const newOffset = {
+            x: dragOffsetRef.current.x + dx,
+            y: dragOffsetRef.current.y + dy
+        };
+        
+        setDragOffset(newOffset);
+        
+        const rect = e.currentTarget.getBoundingClientRect();
+        window.dispatchEvent(new CustomEvent('spotify-drag-move', {
+            detail: { rect }
+        }));
+    };
+
+    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isDraggingRef.current) return;
+        isDraggingRef.current = false;
+        setIsDragging(false);
+        
+        e.currentTarget.releasePointerCapture(e.pointerId);
+        
+        const rect = e.currentTarget.getBoundingClientRect();
+        
+        window.dispatchEvent(new CustomEvent('spotify-drag-end', {
+            detail: { rect }
+        }));
+        
+        dragOffsetRef.current = { x: dragOffset.x, y: dragOffset.y };
+
+        // Spring back if not playing on vinyl
+        setTimeout(() => {
+            if (!isPlayedOnVinylRef.current) {
+                setDragOffset({ x: 0, y: 0 });
+                dragOffsetRef.current = { x: 0, y: 0 };
+            }
+        }, 50);
+    };
+
+    const handleCardClick = (e: React.MouseEvent) => {
+        if (hasDraggedRef.current || isPlayedOnVinyl) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+        
+        if (isVinylWaiting) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.dispatchEvent(new CustomEvent('spotify-drag-end', {
+                detail: {
+                    rect: cardRef.current?.getBoundingClientRect(),
+                    forcePlay: true
+                }
+            }));
+        }
+    };
+
     const isLoading = !data;
     const isPlaying = data?.isPlaying || false;
     const title = data?.title || (isLoading ? "Connecting to Spotify..." : "No recent tracks");
@@ -118,17 +325,53 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
     const durationMs = data?.durationMs || 0;
     const spotifyUrl = data?.spotifyUrl || "#";
 
+    // Build transforms
+    let cardStyle: React.CSSProperties = {};
+    if (isPlayedOnVinyl && targetPlatterPos) {
+        cardStyle = {
+            transform: `translate3d(${targetPlatterPos.dx}px, ${targetPlatterPos.dy}px, 0) scale(0.18) rotate(160deg)`,
+            opacity: 0,
+            transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.5s',
+        };
+    } else if (isDragging) {
+        cardStyle = {
+            transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
+            transition: 'none',
+        };
+    } else {
+        cardStyle = {
+            transform: 'translate3d(0px, 0px, 0)',
+            transition: 'transform 0.5s cubic-bezier(0.2, 1, 0.3, 1), opacity 0.5s',
+        };
+    }
+
     return (
-        <div className="flex flex-col gap-2.5 w-fit">
+        <div
+            ref={cardRef}
+            id="spotify-player-card"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onClick={handleCardClick}
+            className={`flex flex-col gap-2.5 w-fit ${isPlayedOnVinyl ? 'pointer-events-none' : 'pointer-events-auto'}`}
+            style={{
+                position: 'relative',
+                touchAction: 'none',
+                zIndex: isDragging ? 100 : (isPlayedOnVinyl ? -1 : 10),
+                ...cardStyle
+            }}
+        >
             <a
                 href={spotifyUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`group flex items-center gap-4 bg-foreground/5 p-3 pr-6 rounded-[28px] border border-foreground/10 ${isLoading || !isPlaying ? 'opacity-60 grayscale hover:grayscale-0' : 'hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10'} transition-all duration-500 w-full relative overflow-hidden`}
+                style={{
+                    pointerEvents: isDragging || isPlayedOnVinyl ? 'none' : 'auto'
+                }}
             >
                 <div className="relative w-12 h-12 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.2)] shrink-0">
-
-                    {/* Progress bar SVG wrapper */}
                     {isPlaying && durationMs > 0 && (
                         <svg width="100%" height="100%" viewBox="0 0 56 56" className="absolute -inset-[4px] w-[56px] h-[56px] z-20 pointer-events-none drop-shadow-md">
                             <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeWidth="2" className="text-foreground/10" />
@@ -143,7 +386,6 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                         </svg>
                     )}
 
-                    {/* Vinyl Grooves Background */}
                     <div className="absolute inset-0 rounded-full bg-zinc-900" />
 
                     {albumArt ? (
@@ -160,10 +402,7 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                     ) : (
                         <Disc3 className="w-5 h-5 text-white/50 z-10" />
                     )}
-                    {/* Center hole */}
                     <div className="absolute w-2.5 h-2.5 bg-background rounded-full z-10 shadow-inner border border-white/10" />
-
-                    {/* Glossy Vinyl Reflection */}
                     <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-transparent via-white/10 to-transparent pointer-events-none mix-blend-overlay" />
                 </div>
 
@@ -185,8 +424,6 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                     {album && <span className="text-[10px] text-foreground/50 truncate font-medium mt-0.5">{album}</span>}
                 </div>
             </a>
-
-            <div id="youtube-listen-button-container" className="flex w-full origin-left transition-all duration-300 empty:hidden" />
-        </div >
+        </div>
     );
 }
