@@ -12,6 +12,7 @@ interface PolaroidItem {
   timestamp: string;
   author: string;
   date?: string;
+  link?: string;
 }
 
 const mockPolaroidsData: PolaroidItem[] = [
@@ -125,10 +126,12 @@ export default function DeskScene() {
   const [consentPhoto, setConsentPhoto] = useState<PhotoModel | null>(null);
   const [simulatedStatus, setSimulatedStatus] = useState<string | null>(null);
   const [authorName, setAuthorName] = useState('');
+  const [authorLink, setAuthorLink] = useState('');
 
   const triggerConsent = (m: PhotoModel) => {
     setConsentPhoto(m);
     setAuthorName('');
+    setAuthorLink('');
     setIsConsentOpen(true);
   };
 
@@ -144,7 +147,8 @@ export default function DeskScene() {
         url: consentPhoto.img.src,
         caption: consentPhoto.captionText || "my polaroid shot",
         author: finalAuthor,
-        date: consentPhoto.dateText || undefined
+        date: consentPhoto.dateText || undefined,
+        link: authorLink.trim() || undefined
       };
 
       try {
@@ -170,10 +174,30 @@ export default function DeskScene() {
           // Write custom author handle in bottom left corner if not a default stranger handle
           const isCustomAuthor = !finalAuthor.match(/^stranger_\d+$/);
           if (isCustomAuthor) {
-            const nameEl = document.createElement('div');
+            const nameEl = document.createElement(authorLink ? 'a' : 'div') as HTMLAnchorElement | HTMLDivElement;
             nameEl.className = 'pol-author-name';
-            nameEl.style.cssText = `position:absolute;bottom:4px;left:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(consentPhoto.W*0.065)}px;color:rgba(28,26,30,0.55);user-select:none;z-index:50`;
+            nameEl.style.cssText = `position:absolute;bottom:4px;left:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(consentPhoto.W*0.065)}px;color:rgba(28,26,30,0.55);user-select:none;z-index:50;text-decoration:none;transition:color .2s`;
             nameEl.textContent = `@${finalAuthor}`;
+            
+            if (authorLink) {
+              const anchor = nameEl as HTMLAnchorElement;
+              anchor.href = authorLink.trim();
+              anchor.target = '_blank';
+              anchor.rel = 'noopener noreferrer';
+              anchor.style.cursor = 'pointer';
+              
+              anchor.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+              });
+              anchor.addEventListener('mouseenter', () => {
+                anchor.style.textDecoration = 'underline';
+                anchor.style.color = '#1c1a1e';
+              });
+              anchor.addEventListener('mouseleave', () => {
+                anchor.style.textDecoration = 'none';
+                anchor.style.color = 'rgba(28,26,30,0.55)';
+              });
+            }
             consentPhoto.el.appendChild(nameEl);
           }
         }
@@ -191,7 +215,7 @@ export default function DeskScene() {
   const printAllGallery = () => {
     galleryPhotos.forEach((photo, idx) => {
       setTimeout(() => {
-        spawnPhoto(photo.url, false, 800, photo.caption, true, photo.date, photo.author);
+        spawnPhoto(photo.url, false, 800, photo.caption, true, photo.date, photo.author, photo.link);
       }, idx * 250);
     });
   };
@@ -1197,7 +1221,7 @@ export default function DeskScene() {
     } catch (e) {}
   };
 
-  const spawnPhoto = (url: string, fromCapture?: boolean, customDuration?: number, customCaption?: string, isPreUploaded?: boolean, initialDate?: string, author?: string) => {
+  const spawnPhoto = (url: string, fromCapture?: boolean, customDuration?: number, customCaption?: string, isPreUploaded?: boolean, initialDate?: string, author?: string, link?: string) => {
     if (typeof document === 'undefined') return;
     const modelId = Math.random().toString(36).substr(2, 9);
     const isMobile = window.innerWidth < 720;
@@ -1386,10 +1410,31 @@ export default function DeskScene() {
 
     const isCustomAuthor = author && !author.match(/^stranger_\d+$/);
     if (isCustomAuthor) {
-      const nameEl = document.createElement('div');
+      const nameEl = document.createElement(link ? 'a' : 'div') as HTMLAnchorElement | HTMLDivElement;
       nameEl.className = 'pol-author-name';
-      nameEl.style.cssText = `position:absolute;bottom:4px;left:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.065)}px;color:rgba(28,26,30,0.55);user-select:none;z-index:50`;
+      nameEl.style.cssText = `position:absolute;bottom:4px;left:6px;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.065)}px;color:rgba(28,26,30,0.55);user-select:none;z-index:50;text-decoration:none;transition:color .2s`;
       nameEl.textContent = `@${author}`;
+      
+      if (link) {
+        const anchor = nameEl as HTMLAnchorElement;
+        anchor.href = link;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        anchor.style.cursor = 'pointer';
+        
+        anchor.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+        });
+        anchor.addEventListener('mouseenter', () => {
+          anchor.style.textDecoration = 'underline';
+          anchor.style.color = '#1c1a1e';
+        });
+        anchor.addEventListener('mouseleave', () => {
+          anchor.style.textDecoration = 'none';
+          anchor.style.color = 'rgba(28,26,30,0.55)';
+        });
+      }
+      
       el.appendChild(nameEl);
     }
 
@@ -2355,7 +2400,19 @@ export default function DeskScene() {
                   onChange={(e) => setAuthorName(e.target.value)}
                   placeholder="stranger_42"
                   maxLength={15}
-                  className="w-full bg-[#1c1a1e]/5 border border-[#1c1a1e]/15 text-[#1c1a1e] px-3 py-1.5 rounded-lg text-xs outline-none focus:border-[#1c1a1e]/30 font-mono text-center placeholder:opacity-40"
+                  className="w-full bg-[#1c1a1e]/5 border border-[#1c1a1e]/15 text-[#1c1a1e] px-3 py-1 rounded-lg text-xs outline-none focus:border-[#1c1a1e]/30 font-mono text-center placeholder:opacity-40"
+                />
+              </div>
+
+              {/* Author link input field */}
+              <div className="flex flex-col gap-1 mt-0.5 text-left font-sans">
+                <label className="text-[8px] uppercase tracking-wider text-[#1c1a1e]/60 font-semibold">Your Link (optional)</label>
+                <input
+                  type="url"
+                  value={authorLink}
+                  onChange={(e) => setAuthorLink(e.target.value)}
+                  placeholder="https://yourwebsite.com"
+                  className="w-full bg-[#1c1a1e]/5 border border-[#1c1a1e]/15 text-[#1c1a1e] px-3 py-1 rounded-lg text-xs outline-none focus:border-[#1c1a1e]/30 font-mono text-center placeholder:opacity-40"
                 />
               </div>
 

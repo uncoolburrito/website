@@ -59,7 +59,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { url, caption, author, date } = await req.json();
+    const { url, caption, author, date, link } = await req.json();
 
     if (!url) {
       return NextResponse.json({ error: "Missing image URL data" }, { status: 400 });
@@ -115,6 +115,7 @@ export async function POST(req: NextRequest) {
       timestamp: "Just now",
       author: userAuthor,
       date: date || undefined,
+      link: link || undefined,
     };
 
     // 3. Write back to Upstash Redis
