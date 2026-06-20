@@ -354,6 +354,7 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             onClick={handleCardClick}
+            onDragStart={(e) => e.preventDefault()}
             className={`flex flex-col gap-2.5 w-fit ${isPlayedOnVinyl ? 'pointer-events-none' : 'pointer-events-auto'}`}
             style={{
                 position: 'relative',
@@ -366,6 +367,7 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                 href={spotifyUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                draggable="false"
                 className={`group flex items-center gap-4 bg-foreground/5 p-3 pr-6 rounded-[28px] border border-foreground/10 ${isLoading || !isPlaying ? 'opacity-60 grayscale hover:grayscale-0' : 'hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10'} transition-all duration-500 w-full relative overflow-hidden`}
                 style={{
                     pointerEvents: isDragging || isPlayedOnVinyl ? 'none' : 'auto'
@@ -393,6 +395,7 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                             id={!isLoading ? "spotify-vinyl" : undefined}
                             src={albumArt}
                             alt="Album art"
+                            draggable="false"
                             className="absolute inset-0 w-full h-full object-cover rounded-full transition-transform duration-0"
                             style={{
                                 maskImage: 'radial-gradient(circle, transparent 15%, black 16%)',
