@@ -113,6 +113,8 @@ export default function DeskScene() {
     return false;
   });
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraPermission, setCameraPermission] = useState<'prompt' | 'granted' | 'denied'>('prompt');
+  const [retryFailed, setRetryFailed] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [camPos, setCamPos] = useState({ x: 0, y: 0 });
   const [isCamDragging, setIsCamDragging] = useState(false);
@@ -692,16 +694,41 @@ export default function DeskScene() {
     setFlip(true);
     setPhase('viewfinder');
     setCamLabel('starting camera…');
+
+    // 1. Check if permission is already permanently blocked in browser settings
+    if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
+      try {
+        const status = await navigator.permissions.query({ name: 'camera' as any });
+        if (status.state === 'denied') {
+          setCameraPermission('denied');
+          setCamLabel('camera blocked');
+          streamRef.current = null;
+          setRetryFailed(true);
+          setTimeout(() => setRetryFailed(false), 1500);
+          return;
+        }
+      } catch (e) {
+        // Fallback for browsers that do not support permissions query for 'camera'
+      }
+    }
+
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: facingRef.current || 'user', width: 1280, height: 1600 },
         audio: false
       });
       streamRef.current = mediaStream;
+      setCameraPermission('granted');
       setCamLabel('tap the shutter');
-    } catch (e) {
-      streamRef.current = makeSyntheticStream();
-      setCamLabel('no camera — demo frame');
+    } catch (e: any) {
+      console.error("Webcam access failed:", e);
+      setCameraPermission('denied');
+      setCamLabel('camera blocked');
+      streamRef.current = null;
+
+      // Trigger a brief visual "shake/retry failed" feedback on the screen
+      setRetryFailed(true);
+      setTimeout(() => setRetryFailed(false), 1500);
     }
     
     // Attach stream to video tag
@@ -797,8 +824,11 @@ export default function DeskScene() {
         video: { facingMode: facingRef.current, width: 1280, height: 1600 },
         audio: false
       });
+      setCameraPermission('granted');
     } catch (e) {
-      streamRef.current = makeSyntheticStream();
+      console.error("Webcam flip access failed:", e);
+      setCameraPermission('denied');
+      streamRef.current = null;
     }
     if (videoRef.current && streamRef.current) {
       videoRef.current.srcObject = streamRef.current;
@@ -808,6 +838,7 @@ export default function DeskScene() {
 
   const capture = () => {
     if (phase !== 'viewfinder') return;
+    if (cameraPermission !== 'granted') return;
     const fs = fullscreen;
     const v = (fs && fsVideoRef.current) ? fsVideoRef.current : videoRef.current;
     if (!v) return;
@@ -955,13 +986,13 @@ export default function DeskScene() {
     };
   }, [playing, spotifyData]);
 
-  // Re-attach camera stream to video tag when switching back to LIVE mode
+  // Re-attach camera stream to video tag when switching back to LIVE mode or when permission is granted
   useEffect(() => {
     if (lcdMode === 'live' && phase === 'viewfinder' && videoRef.current && streamRef.current) {
       videoRef.current.srcObject = streamRef.current;
       videoRef.current.play().catch(() => {});
     }
-  }, [lcdMode, phase]);
+  }, [lcdMode, phase, cameraPermission]);
 
   useEffect(() => {
     return () => {
@@ -2098,43 +2129,74 @@ export default function DeskScene() {
                   {/* Mode 1: Live Viewfinder */}
                   {lcdMode === 'live' && (
                     <>
-                      <video ref={videoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
+                      {cameraPermission === 'denied' ? (
+                        <div 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openViewfinder();
+                          }}
+                          className="absolute inset-0 bg-[#0c0b0f] flex flex-col items-center justify-center p-3 text-center cursor-pointer select-none hover:bg-[#16141a] transition-colors animate-none"
+                        >
+                          <Lock className="w-5 h-5 text-[#ff4b3a] mb-1.5 animate-pulse" />
+                          <span className="text-[8px] font-extrabold tracking-wider text-white/90 uppercase">Camera Blocked</span>
+                          <span className="text-[6.25px] leading-[1.3] text-white/60 mt-1 font-medium max-w-[125px] mb-2">
+                            Click the lock/camera icon in your address bar to allow access.
+                          </span>
+                          {retryFailed ? (
+                            <span className="text-[5.5px] font-bold text-white uppercase tracking-wider bg-[#ff4b3a] px-2 py-0.5 rounded shadow-sm wiggle-shake">
+                              Still Blocked! 🔒
+                            </span>
+                          ) : (
+                            <span className="text-[5.5px] font-bold text-[#c084fc]/95 uppercase tracking-wider bg-white/5 px-2 py-0.5 rounded shadow-sm">
+                              Tap to try again
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <video ref={videoRef} autoPlay playsInline muted className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-[filter] duration-300 ${isBW ? 'grayscale' : ''}`} />
+                      )}
                       <div ref={flashRef} className="absolute inset-0 bg-white opacity-0 pointer-events-none" />
                       <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-white/10 via-transparent to-black/24" />
                       <div className="absolute inset-0 pointer-events-none bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.13)_0_1px,rgba(0,0,0,0)_1px_3px)] opacity-40" />
                       <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_20px_rgba(0,0,0,0.65)]" />
                       
                       {/* REC indicator */}
-                      <div className="absolute top-[6px] left-[7px] flex items-center gap-[4px]">
-                        <div className="w-[6px] h-[6px] rounded-full bg-[#ff4b3a] shadow-[0_0_6px_rgba(255,75,58,0.9)] animate-[recBlink_1.4s_steps(1)_infinite]" />
-                        <span className="text-[8px] font-bold tracking-wider text-white/85">REC</span>
-                      </div>
+                      {cameraPermission === 'granted' && (
+                        <div className="absolute top-[6px] left-[7px] flex items-center gap-[4px]">
+                          <div className="w-[6px] h-[6px] rounded-full bg-[#ff4b3a] shadow-[0_0_6px_rgba(255,75,58,0.9)] animate-[recBlink_1.4s_steps(1)_infinite]" />
+                          <span className="text-[8px] font-bold tracking-wider text-white/85">REC</span>
+                        </div>
+                      )}
                       
                       {/* Flip button in top-right */}
-                      <div 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          flipCamera();
-                        }}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        className="absolute top-[6px] right-[8px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
-                      >
-                        ⇄ FLIP
-                      </div>
+                      {cameraPermission === 'granted' && (
+                        <div 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            flipCamera();
+                          }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="absolute top-[6px] right-[8px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
+                        >
+                          ⇄ FLIP
+                        </div>
+                      )}
                       
                       {/* Mode selector: Color / B&W */}
-                      <div 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsBW(prev => !prev);
-                        }}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        className="absolute bottom-[6px] left-[7px] flex items-center gap-[4px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
-                      >
-                        <span className={isBW ? "text-white/45" : "text-[#54b85a]"}>COLOR</span>
-                        <span className="text-white/30">/</span>
-                        <span className={isBW ? "text-[#ff6f58]" : "text-white/45"}>B&W</span>
-                      </div>
+                      {cameraPermission === 'granted' && (
+                        <div 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsBW(prev => !prev);
+                          }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="absolute bottom-[6px] left-[7px] flex items-center gap-[4px] text-[8px] font-bold tracking-wider text-white/75 bg-white/10 hover:bg-white/20 active:scale-95 transition-all p-[2px_6px] rounded cursor-pointer select-none"
+                        >
+                          <span className={isBW ? "text-white/45" : "text-[#54b85a]"}>COLOR</span>
+                          <span className="text-white/30">/</span>
+                          <span className={isBW ? "text-[#ff6f58]" : "text-white/45"}>B&W</span>
+                        </div>
+                      )}
 
                       {/* Demo label if applicable */}
                       {camLabel.includes('demo') && (
@@ -2272,22 +2334,24 @@ export default function DeskScene() {
               <div className="absolute left-0 right-0 bottom-0 h-[40px] flex items-center justify-between px-[15px]">
                 <div 
                   onClick={(e) => {
+                    if (cameraPermission !== 'granted' || lcdMode !== 'live') return;
                     e.stopPropagation();
                     enterFullscreen();
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold cursor-pointer active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                  className={`w-[28px] h-[28px] rounded-[6px] bg-gradient-to-b from-[#f4efe4] to-[#d4ccba] border border-black/24 shadow-[0_2px_3px_rgba(0,0,0,0.32),inset_0_1px_1px_rgba(255,255,255,0.85),inset_0_-2px_3px_rgba(0,0,0,0.16)] flex items-center justify-center text-[#34302a] text-[13px] font-bold active:translate-y-[1.5px] active:shadow-[0_1px_1px_rgba(0,0,0,0.3),inset_0_1px_3px_rgba(0,0,0,0.25)] ${cameraPermission === 'granted' && lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-40 pointer-events-none'}`}
                 >
                   ⤢
                 </div>
                 
                 <div 
                   onClick={(e) => {
+                    if (cameraPermission !== 'granted' || lcdMode !== 'live') return;
                     e.stopPropagation();
                     capture();
                   }} 
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`w-[36px] h-[36px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] active:scale-[0.88] transition-transform ${lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-50'}`}
+                  className={`w-[36px] h-[36px] rounded-full bg-radial from-[#ff6f58] to-[#c2311d] border-2 border-[#efe7d8] shadow-[0_3px_6px_rgba(0,0,0,0.42),inset_0_1px_2px_rgba(255,255,255,0.5),0_0_0_2px_rgba(0,0,0,0.2)] active:scale-[0.88] transition-transform ${cameraPermission === 'granted' && lcdMode === 'live' ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-40 pointer-events-none'}`}
                 />
                 
                 <div 
@@ -2498,6 +2562,14 @@ export default function DeskScene() {
           @keyframes ringOut {
             0% { opacity: 0.45; transform: scale(0.35); }
             100% { opacity: 0; transform: scale(1.9); }
+          }
+          .wiggle-shake {
+            animation: shake 0.15s ease-in-out 3;
+          }
+          @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-3px); }
+            75% { transform: translateX(3px); }
           }
           .pol-cap:empty:before {
             content: attr(data-ph);
