@@ -17,11 +17,11 @@ interface PolaroidItem {
 
 const mockPolaroidsData: PolaroidItem[] = [
   {
-    id: "p1",
-    url: "/mock1.png",
-    caption: "cozy afternoon desk vibes...",
-    timestamp: "2 min ago",
-    author: "stranger_45",
+    id: "p3",
+    url: "/mock3.png",
+    caption: "vinyl and warm spotlights",
+    timestamp: "3 hrs ago",
+    author: "analog_soul",
   },
   {
     id: "p2",
@@ -31,11 +31,11 @@ const mockPolaroidsData: PolaroidItem[] = [
     author: "lucid_dreamer",
   },
   {
-    id: "p3",
-    url: "/mock3.png",
-    caption: "vinyl and warm spotlights",
-    timestamp: "3 hrs ago",
-    author: "analog_soul",
+    id: "p1",
+    url: "/mock1.png",
+    caption: "cozy afternoon desk vibes...",
+    timestamp: "2 min ago",
+    author: "stranger_45",
   },
 ];
 
@@ -100,6 +100,22 @@ interface PhotoModel {
   lt?: number;
 }
 
+function shuffleArray<T>(array: T[]): T[] {
+  const arr = [...array];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+const sortGalleryPhotos = (photos: PolaroidItem[]): PolaroidItem[] => {
+  const first = photos.find(p => p.caption.toLowerCase().trim() === 'first polaroid');
+  const rest = photos.filter(p => p.caption.toLowerCase().trim() !== 'first polaroid');
+  const shuffledRest = shuffleArray(rest);
+  return first ? [first, ...shuffledRest] : shuffledRest;
+};
+
 export default function DeskScene() {
   const [phase, setPhase] = useState<'idle' | 'viewfinder' | 'capturing' | 'printing'>('idle');
   const [hasPhotos, setHasPhotos] = useState(false);
@@ -123,7 +139,7 @@ export default function DeskScene() {
   // Custom states for switches, views, and consent flow
   const [lcdMode, setLcdMode] = useState<'live' | 'gallery'>('live');
   const [galleryIndex, setGalleryIndex] = useState(0);
-  const [galleryPhotos, setGalleryPhotos] = useState(mockPolaroidsData);
+  const [galleryPhotos, setGalleryPhotos] = useState<PolaroidItem[]>(() => sortGalleryPhotos(mockPolaroidsData));
   const [isConsentOpen, setIsConsentOpen] = useState(false);
   const [consentPhoto, setConsentPhoto] = useState<PhotoModel | null>(null);
   const [simulatedStatus, setSimulatedStatus] = useState<string | null>(null);
@@ -163,8 +179,11 @@ export default function DeskScene() {
         });
         if (res.ok) {
           const savedPhoto = await res.json();
-          setGalleryPhotos(prev => [savedPhoto, ...prev]);
-          setGalleryIndex(0);
+          setGalleryPhotos(prev => {
+            const nextPhotos = [...prev, savedPhoto];
+            setGalleryIndex(nextPhotos.length - 1);
+            return nextPhotos;
+          });
           
           // Remove tools menu and delete button from card permanently after successful upload
           const delBtn = consentPhoto.el.querySelector('.pol-del-btn');
@@ -272,7 +291,7 @@ export default function DeskScene() {
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) {
-            setGalleryPhotos(data);
+            setGalleryPhotos(sortGalleryPhotos(data));
           }
         }
       } catch (e) {
@@ -329,6 +348,7 @@ export default function DeskScene() {
   const lastTimeRef = useRef<number | null>(null);
   const beatRef = useRef<BeatProfile | null>(null);
   const facingRef = useRef<'user' | 'environment'>('user');
+  const consentCardRef = useRef<HTMLDivElement>(null);
 
   // Constants
   const REST_TILT = 'rotateX(56deg) rotateZ(-9deg) scale(.6)';
@@ -977,6 +997,33 @@ export default function DeskScene() {
     };
   }, [playing, spotifyData]);
 
+  // Turn off webcam when switching to GALLERY mode, and turn it on when switching back to LIVE
+  useEffect(() => {
+    if (phase !== 'viewfinder') return;
+
+    if (lcdMode === 'gallery') {
+      stopStream();
+    } else if (lcdMode === 'live' && !streamRef.current && cameraPermission !== 'denied') {
+      openViewfinder();
+    }
+  }, [lcdMode, phase, cameraPermission]);
+
+  // Close consent card popup when clicking anywhere outside of it
+  useEffect(() => {
+    if (!isConsentOpen) return;
+    const handleClickOutside = (e: PointerEvent) => {
+      if (consentCardRef.current && !consentCardRef.current.contains(e.target as Node)) {
+        // Skip closing if the click was on the upload button menu or delete button of the polaroid card
+        const isControlClick = (e.target as HTMLElement).closest('.pol-tools-menu') || (e.target as HTMLElement).closest('.pol-del-btn');
+        if (!isControlClick) {
+          setIsConsentOpen(false);
+        }
+      }
+    };
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
+  }, [isConsentOpen]);
+
   // Re-attach camera stream to video tag when switching back to LIVE mode or when permission is granted
   useEffect(() => {
     if (lcdMode === 'live' && phase === 'viewfinder' && videoRef.current && streamRef.current) {
@@ -1367,6 +1414,15 @@ export default function DeskScene() {
       el.style.transition = 'opacity 0.3s, transform 0.3s';
       el.style.opacity = '0';
       el.style.transform += ' scale(0.8)';
+      
+      // Close the consent card if this photo is currently being published
+      setConsentPhoto(current => {
+        if (current && current.id === modelId) {
+          setIsConsentOpen(false);
+          return null;
+        }
+        return current;
+      });
       
       setTimeout(() => {
         if (clip && clip.parentNode) {
@@ -2432,6 +2488,7 @@ export default function DeskScene() {
       <AnimatePresence>
         {isConsentOpen && consentPhoto && (
           <motion.div
+            ref={consentCardRef}
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
