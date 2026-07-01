@@ -41,5 +41,8 @@ yarn-error.log*
 next-env.d.ts
 .env*.local
 
-# prototypes
+# prototypes and test code
 /prototype/
+/rotary phone prototype/
+*prototype*
+*migrate*

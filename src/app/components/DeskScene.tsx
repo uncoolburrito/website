@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, JSX } from "react";
+import { useEffect, useRef, useState, useCallback, JSX } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Share2, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -325,6 +325,10 @@ export default function DeskScene() {
   const vinylLabelRef = useRef<HTMLDivElement>(null);
   const tonearmRef = useRef<HTMLDivElement>(null);
   const vinylHintRef = useRef<HTMLDivElement>(null);
+  const galleryHintRef = useRef<HTMLDivElement>(null);
+  const galleryHintTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const uploadHintRef = useRef<HTMLDivElement>(null);
+  const uploadHintTimerRef = useRef<NodeJS.Timeout | null>(null);
   const camTiltRef = useRef<HTMLDivElement>(null);
   const vinylTiltRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -1103,6 +1107,49 @@ export default function DeskScene() {
     }
   };
 
+  const showGalleryHint = useCallback(() => {
+    if (uploadHintRef.current) {
+      uploadHintRef.current.style.opacity = '0';
+    }
+    if (galleryHintRef.current) {
+      galleryHintRef.current.style.opacity = '1';
+      if (galleryHintTimerRef.current) {
+        clearTimeout(galleryHintTimerRef.current);
+      }
+      galleryHintTimerRef.current = setTimeout(() => {
+        if (galleryHintRef.current) {
+          galleryHintRef.current.style.opacity = '0';
+        }
+      }, 5000);
+    }
+  }, []);
+
+  const showUploadHint = useCallback(() => {
+    if (galleryHintRef.current) {
+      galleryHintRef.current.style.opacity = '0';
+    }
+    if (uploadHintRef.current) {
+      uploadHintRef.current.style.opacity = '1';
+      if (uploadHintTimerRef.current) {
+        clearTimeout(uploadHintTimerRef.current);
+      }
+      uploadHintTimerRef.current = setTimeout(() => {
+        if (uploadHintRef.current) {
+          uploadHintRef.current.style.opacity = '0';
+        }
+      }, 7000);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (lcdMode === 'gallery') {
+      const timer = setTimeout(() => {
+        showGalleryHint();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [lcdMode, showGalleryHint]);
+
   // 6. Turntable audio & beat scheduler
   const playVinyl = () => {
     if (playing) return;
@@ -1696,6 +1743,9 @@ export default function DeskScene() {
       setPhase('viewfinder');
       const isDemo = camLabel === 'no camera — demo frame';
       setCamLabel(isDemo ? 'no camera — demo frame' : 'tap the shutter');
+      setTimeout(() => {
+        showUploadHint();
+      }, 1000);
     }
   };
 
@@ -2050,7 +2100,7 @@ export default function DeskScene() {
             </div>
           </div>
         </div>
-        <div ref={vinylHintRef} className="absolute left-0 right-0 bottom-[calc(100%+14px)] text-center text-[13px] font-semibold tracking-wider text-[#6f5a6d] opacity-0 transition-opacity duration-300 pointer-events-none">
+        <div ref={vinylHintRef} className="absolute left-0 right-0 bottom-[calc(100%+14px)] text-center text-[13px] font-semibold tracking-wider text-foreground/45 opacity-0 transition-opacity duration-300 pointer-events-none select-none">
           drag the spotify widget here
         </div>
       </div>
@@ -2254,9 +2304,12 @@ export default function DeskScene() {
                     </>
                   )}
 
-                  {/* Mode 2: Gallery Carousel */}
+                   {/* Mode 2: Gallery Carousel */}
                   {lcdMode === 'gallery' && (
-                    <div className="absolute inset-0 bg-[#0e0d12] text-white">
+                    <div 
+                      onClick={showGalleryHint}
+                      className="absolute inset-0 bg-[#0e0d12] text-white cursor-pointer"
+                    >
                       <img 
                         src={galleryPhotos[galleryIndex].url} 
                         alt="" 
@@ -2420,9 +2473,25 @@ export default function DeskScene() {
                   ✕
                 </div>
               </div>
-            </div>
 
+            </div>
           </div>
+        </div>
+
+        {/* Gallery Print All Hint */}
+        <div 
+          ref={galleryHintRef} 
+          className="absolute left-0 right-0 bottom-[calc(100%+76px)] text-center text-[13px] font-semibold tracking-wider text-foreground/45 opacity-0 transition-opacity duration-300 pointer-events-none select-none"
+        >
+          click on "🖨️Print all" button for a better viewing experience
+        </div>
+
+        {/* Upload Hint */}
+        <div 
+          ref={uploadHintRef} 
+          className="absolute left-0 right-0 bottom-[calc(100%+76px)] text-center text-[13px] font-semibold tracking-wider text-foreground/45 opacity-0 transition-opacity duration-300 pointer-events-none select-none px-4"
+        >
+          you look nice today! now, pls click "upload" on the photo to share it with me ✨
         </div>
       </div>
 
