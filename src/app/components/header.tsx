@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 
 export default function Header() {
-    const [currentTheme, setCurrentTheme] = useState("theme5");
+    const [currentTheme, setCurrentTheme] = useState("theme1");
     const [mounted, setMounted] = useState(false);
     const [beyondOpen, setBeyondOpen] = useState(false);
     const [themesOpen, setThemesOpen] = useState(false);
@@ -24,7 +24,7 @@ export default function Header() {
 
     useEffect(() => {
         setMounted(true);
-        const theme = localStorage.getItem("theme") || "theme5";
+        const theme = localStorage.getItem("theme") || "theme1";
         setCurrentTheme(theme);
     }, []);
 

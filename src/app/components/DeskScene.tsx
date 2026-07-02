@@ -2109,7 +2109,7 @@ export default function DeskScene() {
       <div
         ref={clearRef}
         onClick={clearDesk}
-        className="absolute top-6 right-7 text-[13px] font-semibold tracking-wide text-[#6f5a6d] border border-[#2a2630] rounded-full p-[8px_14px] cursor-pointer transition-all duration-300 hover:text-[#e7a3e6] hover:border-[#5a4a58] z-[50]"
+        className="absolute top-[-36px] right-7 text-[13px] font-semibold tracking-wide text-foreground/50 border border-foreground/15 rounded-full p-[8px_14px] cursor-pointer transition-all duration-300 hover:text-foreground hover:border-foreground/40 z-[50]"
         style={{
           opacity: hasPhotos ? 1 : 0,
           pointerEvents: hasPhotos ? 'auto' : 'none'

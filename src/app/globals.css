@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  /* Default: theme5 */
-  --background: #0C0C0C;
-  --foreground: #eeeeee;
-  --accent: #666666;
+  /* Default: theme1 (Red) */
+  --background: #9E2B25;
+  --foreground: #FFF8F0;
+  --accent: #C24D47;
   --font-geist-sans: var(--font-geist-sans);
   --font-geist-mono: var(--font-geist-mono);
 }

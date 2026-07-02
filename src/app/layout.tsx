@@ -43,7 +43,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                var theme = localStorage.getItem('theme') || 'light';
+                var theme = localStorage.getItem('theme') || 'theme1';
                 document.documentElement.setAttribute('data-theme', theme);
               } catch (e) {}
             `,
