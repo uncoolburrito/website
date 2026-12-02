@@ -23,9 +23,27 @@ const NOW_PLAYING_ENDPOINT = 'https://api.spotify.com/v1/me/player/currently-pla
 const RECENTLY_PLAYED_ENDPOINT = 'https://api.spotify.com/v1/me/player/recently-played?limit=1';
 const TOKEN_ENDPOINT = 'https://accounts.spotify.com/api/token';
 
+interface SpotifyPayload {
+    id?: string;
+    album?: string;
+    albumArt?: string;
+    artist?: string;
+    isPlaying: boolean;
+    spotifyUrl?: string;
+    title?: string;
+    progressMs?: number;
+    durationMs?: number;
+    tempo?: number;
+    energy?: number;
+    danceability?: number;
+    youtubeVideoId?: string;
+    rateLimited?: boolean;
+    authError?: boolean;
+}
+
 let globalCache: {
     timestamp: number;
-    data: any;
+    data: SpotifyPayload;
 } | null = null;
 
 let cooldownUntil = 0;
@@ -34,7 +52,7 @@ const COOLDOWN_DURATION_MS = 180000; // 3 minutes cooldown on 429
 
 let cachedAccessToken = '';
 let tokenExpiresAt = 0; // ms timestamp
-let featuresCache: Record<string, { tempo: number; energy: number; danceability: number }> = {};
+const featuresCache: Record<string, { tempo: number; energy: number; danceability: number }> = {};
 
 const FALLBACK_VIDEOS = [
   'jfKfPfyJRdk', // Lofi Girl Hip Hop
@@ -80,7 +98,7 @@ async function resolveYoutubeVideoId(title: string, artist: string): Promise<str
     }
 
     try {
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&q=${encodeURIComponent(query)}&type=video&videoCategoryId=10&key=${apiKey}`);
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&q=${encodeURIComponent(query)}&type=video&videoCategoryId=10&videoEmbeddable=true&key=${apiKey}`);
 
         if (!res.ok) {
             const ytError = await res.text();
@@ -144,27 +162,50 @@ const getAccessToken = async () => {
     return data;
 };
 
+async function getRedisFallbackPayload(
+    now: number,
+    extraFields: Partial<SpotifyPayload> = {}
+): Promise<SpotifyPayload | null> {
+    if (!redis) return null;
+    try {
+        const cachedSong = await redis.get("last_played_song");
+        if (!cachedSong) return null;
+
+        const parsed = (typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong) as SpotifyPayload;
+        if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
+            parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
+            redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
+        }
+
+        const offlinePayload: SpotifyPayload = {
+            ...parsed,
+            isPlaying: false,
+            progressMs: 0,
+            ...extraFields,
+        };
+        globalCache = {
+            timestamp: now,
+            data: offlinePayload,
+        };
+        return offlinePayload;
+    } catch (dbError) {
+        console.error("Upstash Redis Cache Fetch Error:", dbError);
+        return null;
+    }
+}
+
 export async function GET() {
     const now = Date.now();
 
-    // 1. Check if we are in a rate-limiting cooldown window
+    // 1. Check if we are in a rate-limiting or auth cooldown window
     if (now < cooldownUntil) {
-        console.warn(`[Spotify API] In 429 Cooldown. Skipping request. Remaining: ${Math.round((cooldownUntil - now) / 1000)}s`);
+        console.warn(`[Spotify API] In Cooldown. Skipping request. Remaining: ${Math.round((cooldownUntil - now) / 1000)}s`);
         if (globalCache) {
             return NextResponse.json(globalCache.data, { status: 200 });
         }
-        if (redis) {
-            try {
-                const cachedSong = await redis.get("last_played_song");
-                if (cachedSong) {
-                    const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
-                    if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
-                        parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
-                        redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
-                    }
-                    return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
-                }
-            } catch (e) {}
+        const redisFallback = await getRedisFallbackPayload(now);
+        if (redisFallback) {
+            return NextResponse.json(redisFallback, { status: 200 });
         }
         return NextResponse.json({ isPlaying: false, rateLimited: true }, { status: 200 });
     }
@@ -176,9 +217,17 @@ export async function GET() {
 
     try {
         console.log("Spotify Fetching Access Token...");
-        const { access_token } = await getAccessToken();
+        const tokenData = await getAccessToken();
+        const access_token = tokenData?.access_token as string | undefined;
         if (!access_token) {
-            throw new Error("No access token fetched");
+            if (tokenData?.error === 'invalid_grant' || tokenData?.error === 'invalid_client') {
+                cooldownUntil = now + COOLDOWN_DURATION_MS;
+            }
+            const redisFallback = await getRedisFallbackPayload(now, { authError: true });
+            if (redisFallback) {
+                return NextResponse.json(redisFallback, { status: 200 });
+            }
+            return NextResponse.json({ isPlaying: false, authError: true }, { status: 200 });
         }
 
         const response = await fetch(NOW_PLAYING_ENDPOINT, {
@@ -196,21 +245,25 @@ export async function GET() {
             if (globalCache) {
                 return NextResponse.json(globalCache.data, { status: 200 });
             }
-            if (redis) {
-                const cachedSong = await redis.get("last_played_song");
-                if (cachedSong) {
-                    const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
-                    if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
-                        parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
-                        redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
-                    }
-                    return NextResponse.json({ ...parsed, isPlaying: false, progressMs: 0 }, { status: 200 });
-                }
+            const redisFallback = await getRedisFallbackPayload(now, { rateLimited: true });
+            if (redisFallback) {
+                return NextResponse.json(redisFallback, { status: 200 });
             }
             return NextResponse.json({ isPlaying: false, rateLimited: true }, { status: 200 });
         }
 
-        let songObj = null;
+        let songObj: {
+            is_playing: boolean;
+            progress_ms?: number;
+            item: {
+                id?: string;
+                name: string;
+                duration_ms?: number;
+                external_urls?: { spotify?: string };
+                album: { name: string; images: Array<{ url: string }> };
+                artists: Array<{ name: string }>;
+            };
+        } | null = null;
 
         if (response.status === 204 || response.status > 400) {
             // Fallback to Recently Played
@@ -247,7 +300,7 @@ export async function GET() {
         if (songObj && songObj.item) {
             const isPlaying = songObj.is_playing;
             const title = songObj.item.name;
-            const artist = songObj.item.artists.map((_artist: any) => _artist.name).join(', ');
+            const artist = songObj.item.artists.map((_artist) => _artist.name).join(', ');
             const album = songObj.item.album.name;
             const albumArt = songObj.item.album.images[0]?.url;
             const spotifyUrl = songObj.item.external_urls?.spotify || '';
@@ -285,7 +338,7 @@ export async function GET() {
             // Resolve YouTube Video ID server-side (handles cache/search/fallbacks)
             const youtubeVideoId = await resolveYoutubeVideoId(title, artist);
 
-            const payload = {
+            const payload: SpotifyPayload = {
                 id,
                 album,
                 albumArt,
@@ -312,31 +365,14 @@ export async function GET() {
                 if (redis) {
                     redis.set("last_played_song", JSON.stringify(payload)).catch(e => console.error("Upstash Save Background Error:", e));
                 }
-            } catch (e) {}
+            } catch {}
 
             return NextResponse.json(payload, { status: 200 });
         } else {
             // Entirely Offline - Dig into Redis Cache
-            try {
-                if (redis) {
-                    const cachedSong = await redis.get("last_played_song");
-                    if (cachedSong) {
-                        const parsed = typeof cachedSong === 'string' ? JSON.parse(cachedSong) : cachedSong;
-                        if (!parsed.youtubeVideoId && parsed.title && parsed.artist) {
-                            parsed.youtubeVideoId = await resolveYoutubeVideoId(parsed.title, parsed.artist);
-                            redis.set("last_played_song", JSON.stringify(parsed)).catch(e => console.error("Upstash Save Background Error:", e));
-                        }
-                        const offlinePayload = { ...parsed, isPlaying: false, progressMs: 0 };
-                        // Save this offline payload to memory cache as well
-                        globalCache = {
-                            timestamp: now,
-                            data: offlinePayload
-                        };
-                        return NextResponse.json(offlinePayload, { status: 200 });
-                    }
-                }
-            } catch (dbError) {
-                console.error("Upstash Redis Cache Fetch Error:", dbError);
+            const redisFallback = await getRedisFallbackPayload(now);
+            if (redisFallback) {
+                return NextResponse.json(redisFallback, { status: 200 });
             }
             return NextResponse.json({ isPlaying: false }, { status: 200 });
         }
@@ -344,6 +380,10 @@ export async function GET() {
         console.error("Spotify API Route Catch Block:", error);
         if (globalCache) {
             return NextResponse.json(globalCache.data, { status: 200 });
+        }
+        const redisFallback = await getRedisFallbackPayload(now);
+        if (redisFallback) {
+            return NextResponse.json(redisFallback, { status: 200 });
         }
         return NextResponse.json({ isPlaying: false }, { status: 200 });
     }

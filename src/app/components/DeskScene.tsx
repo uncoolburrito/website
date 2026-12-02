@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useCallback, JSX } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Share2, Lock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import RotaryPhone from "./RotaryPhone";
 
 interface PolaroidItem {
   id: string;
@@ -17,25 +18,18 @@ interface PolaroidItem {
 
 const mockPolaroidsData: PolaroidItem[] = [
   {
-    id: "p3",
-    url: "/mock3.png",
-    caption: "vinyl and warm spotlights",
-    timestamp: "3 hrs ago",
-    author: "analog_soul",
+    id: "ntecu3tw0",
+    url: "https://res.cloudinary.com/db9iahmd4/image/upload/v1781959788/qwy2jmmgtgeydqbndqao.jpg",
+    caption: "testing with a redbull",
+    timestamp: "10 min ago",
+    author: "stranger_89",
   },
   {
-    id: "p2",
-    url: "/mock2.png",
-    caption: "watching the rain in London.",
-    timestamp: "1 hr ago",
-    author: "lucid_dreamer",
-  },
-  {
-    id: "p1",
-    url: "/mock1.png",
-    caption: "cozy afternoon desk vibes...",
-    timestamp: "2 min ago",
-    author: "stranger_45",
+    id: "u7i769zrj",
+    url: "https://res.cloudinary.com/db9iahmd4/image/upload/v1781960027/g3rxnpkpthxn2zpzxr0r.jpg",
+    caption: "first polaroid",
+    timestamp: "15 min ago",
+    author: "stranger_41",
   },
 ];
 
@@ -301,6 +295,9 @@ export default function DeskScene() {
     fetchPhotos();
   }, []);
   
+  // Rotary Phone active state
+  const [phoneActive, setPhoneActive] = useState(false);
+
   // Spotify Poll State
   const [spotifyData, setSpotifyData] = useState<SpotifyData>({
     title: "Intriguing Possibilities",
@@ -2001,9 +1998,9 @@ export default function DeskScene() {
       <div 
         className="absolute z-[18]"
         style={{
-          left: isMobile ? '50%' : 'calc(50% - 200px)',
+          left: isMobile ? '50%' : 'calc(50% - 320px)',
           transform: 'translateX(-50%)',
-          bottom: isMobile ? '230px' : '50px',
+          bottom: isMobile ? '300px' : '45px',
           width: '252px'
         }}
       >
@@ -2105,6 +2102,20 @@ export default function DeskScene() {
         </div>
       </div>
 
+      {/* 5.5. Rotary Phone desk object */}
+      <div
+        className={`absolute transition-all duration-500 ease-[cubic-bezier(0.34,1.04,0.5,1)] ${
+          phoneActive ? "z-[45]" : "z-[18]"
+        }`}
+        style={{
+          left: isMobile ? "50%" : "50%",
+          transform: "translateX(-50%)",
+          bottom: isMobile ? (phoneActive ? "60px" : "160px") : "35px",
+        }}
+      >
+        <RotaryPhone onStateChange={setPhoneActive} />
+      </div>
+
       {/* 6. Desk Clear / Tidy up button */}
       <div
         ref={clearRef}
@@ -2130,11 +2141,11 @@ export default function DeskScene() {
         className={`absolute z-[20] ${isCamDragging ? 'cursor-grabbing' : (cameraActive ? 'cursor-grab' : '')}`}
         style={{
           left: isMobile ? '50%' : 'auto',
-          right: isMobile ? 'auto' : (cameraActive ? '48px' : '10vw'),
+          right: isMobile ? 'auto' : (cameraActive ? '48px' : 'calc(50% - 310px)'),
           transform: isMobile 
             ? `translateX(-50%) translate3d(${camPos.x}px, ${camPos.y}px, 0)` 
             : `translate3d(${camPos.x}px, ${camPos.y}px, 0)`,
-          bottom: isMobile ? '40px' : (cameraActive ? '48px' : '50px'),
+          bottom: isMobile ? '20px' : (cameraActive ? '48px' : '45px'),
           perspective: '1500px',
           transition: isCamDragging 
             ? 'none' 

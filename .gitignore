@@ -42,7 +42,6 @@ next-env.d.ts
 .env*.local
 
 # prototypes and test code
-/prototype/
+/prototype-file/
 /rotary phone prototype/
-*prototype*
 *migrate*

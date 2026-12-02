@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
-import { fetchNearestAircraft, AircraftInfo } from "../../lib/airplanes";
+import { fetchNearestAircraftWithStatus, AircraftInfo } from "../../lib/airplanes";
 
 const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
@@ -42,7 +42,7 @@ export interface EnrichedAircraftInfo extends AircraftInfo {
 }
 
 // Server-side fallback memory cache if Redis is down/unavailable
-let localCache: {
+const localCache: {
     lastAircraft: EnrichedAircraftInfo | null;
     lastPollTime: number;
 } = {
@@ -51,8 +51,8 @@ let localCache: {
 };
 
 // In-memory caching for adsbdb calls to prevent redundant network hits if Redis is down
-let localRouteCache: Record<string, { data: EnrichedRoute; expiresAt: number }> = {};
-let localAircraftCache: Record<string, EnrichedAircraft> = {};
+const localRouteCache: Record<string, { data: EnrichedRoute; expiresAt: number }> = {};
+const localAircraftCache: Record<string, EnrichedAircraft> = {};
 
 async function getEnrichedRoute(callsign: string): Promise<EnrichedRoute | null> {
     if (!callsign || callsign === "Unknown Callsign") return null;
@@ -236,10 +236,10 @@ export async function GET() {
         // 2. Check if the throttle period has expired
         if (now - lastPollTime >= throttleMs) {
             console.log("[Last Overhead API] Throttle expired. Fetching fresh plane data...");
-            const freshAircraft = await fetchNearestAircraft();
+            const { aircraft: freshAircraft, providerSucceeded } = await fetchNearestAircraftWithStatus();
 
-            // Always update the poll timestamp
-            lastPollTime = now;
+            // Update poll timestamp on successful provider query (or back off briefly by 10s if all failed)
+            lastPollTime = providerSucceeded ? now : now - Math.max(0, throttleMs - 10000);
 
             if (freshAircraft) {
                 // Enrich on-the-fly during polling
@@ -314,7 +314,8 @@ export async function GET() {
         };
 
         if (lastAircraft) {
-            const { hex, ...publicAircraft } = lastAircraft;
+            const { hex: _hex, ...publicAircraft } = lastAircraft;
+            void _hex;
             return NextResponse.json({
                 ...publicAircraft,
                 settings
