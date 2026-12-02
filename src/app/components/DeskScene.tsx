@@ -110,7 +110,7 @@ const sortGalleryPhotos = (photos: PolaroidItem[]): PolaroidItem[] => {
   return first ? [first, ...shuffledRest] : shuffledRest;
 };
 
-export default function DeskScene() {
+export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone?: boolean } = {}) {
   const [phase, setPhase] = useState<'idle' | 'viewfinder' | 'capturing' | 'printing'>('idle');
   const [hasPhotos, setHasPhotos] = useState(false);
   const [camLabel, setCamLabel] = useState('smile :)');
@@ -1998,9 +1998,9 @@ export default function DeskScene() {
       <div 
         className="absolute z-[18]"
         style={{
-          left: isMobile ? '50%' : 'calc(50% - 320px)',
+          left: isMobile ? '50%' : (showRotaryPhone ? 'calc(50% - 320px)' : 'calc(50% - 200px)'),
           transform: 'translateX(-50%)',
-          bottom: isMobile ? '300px' : '45px',
+          bottom: isMobile ? (showRotaryPhone ? '300px' : '230px') : (showRotaryPhone ? '45px' : '50px'),
           width: '252px'
         }}
       >
@@ -2102,19 +2102,21 @@ export default function DeskScene() {
         </div>
       </div>
 
-      {/* 5.5. Rotary Phone desk object */}
-      <div
-        className={`absolute transition-all duration-500 ease-[cubic-bezier(0.34,1.04,0.5,1)] ${
-          phoneActive ? "z-[45]" : "z-[18]"
-        }`}
-        style={{
-          left: isMobile ? "50%" : "50%",
-          transform: "translateX(-50%)",
-          bottom: isMobile ? (phoneActive ? "60px" : "160px") : "35px",
-        }}
-      >
-        <RotaryPhone onStateChange={setPhoneActive} />
-      </div>
+      {/* 5.5. Rotary Phone desk object (prototype only) */}
+      {showRotaryPhone && (
+        <div
+          className={`absolute transition-all duration-500 ease-[cubic-bezier(0.34,1.04,0.5,1)] ${
+            phoneActive ? "z-[45]" : "z-[18]"
+          }`}
+          style={{
+            left: "50%",
+            transform: "translateX(-50%)",
+            bottom: isMobile ? (phoneActive ? "60px" : "160px") : "35px",
+          }}
+        >
+          <RotaryPhone onStateChange={setPhoneActive} />
+        </div>
+      )}
 
       {/* 6. Desk Clear / Tidy up button */}
       <div
@@ -2141,11 +2143,11 @@ export default function DeskScene() {
         className={`absolute z-[20] ${isCamDragging ? 'cursor-grabbing' : (cameraActive ? 'cursor-grab' : '')}`}
         style={{
           left: isMobile ? '50%' : 'auto',
-          right: isMobile ? 'auto' : (cameraActive ? '48px' : 'calc(50% - 310px)'),
+          right: isMobile ? 'auto' : (cameraActive ? '48px' : (showRotaryPhone ? 'calc(50% - 310px)' : '10vw')),
           transform: isMobile 
             ? `translateX(-50%) translate3d(${camPos.x}px, ${camPos.y}px, 0)` 
             : `translate3d(${camPos.x}px, ${camPos.y}px, 0)`,
-          bottom: isMobile ? '20px' : (cameraActive ? '48px' : '45px'),
+          bottom: isMobile ? (showRotaryPhone ? '20px' : '40px') : (cameraActive ? '48px' : (showRotaryPhone ? '45px' : '50px')),
           perspective: '1500px',
           transition: isCamDragging 
             ? 'none' 

@@ -103,7 +103,6 @@ export default function Header() {
                                     className="w-40 bg-background/90 backdrop-blur-xl border border-foreground/10 rounded-2xl p-2 flex flex-col shadow-xl overflow-hidden"
                                 >
                                     <Link href="/music" onClick={() => setBeyondOpen(false)} className="text-sm font-medium text-foreground/80 hover:bg-foreground hover:text-background px-3 py-2 rounded-xl transition-colors">music</Link>
-                                    <Link href="/travel" onClick={() => setBeyondOpen(false)} className="text-sm font-medium text-foreground/80 hover:bg-foreground hover:text-background px-3 py-2 rounded-xl transition-colors">travel</Link>
                                     <Link href="/timeline" onClick={() => setBeyondOpen(false)} className="text-sm font-medium text-foreground/80 hover:bg-foreground hover:text-background px-3 py-2 rounded-xl transition-colors">life timeline</Link>
                                     <Link href="/side-quests" onClick={() => setBeyondOpen(false)} className="text-sm font-medium text-foreground/80 hover:bg-foreground hover:text-background px-3 py-2 rounded-xl transition-colors">side quests</Link>
                                 </motion.div>

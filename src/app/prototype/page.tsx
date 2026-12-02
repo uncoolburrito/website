@@ -6,7 +6,6 @@ import { ArrowUpRight } from "lucide-react";
 import SpotifyPlayer from "../components/spotify-player";
 import DeskScene from "../components/DeskScene";
 import LastOverhead from "../components/last-overhead";
-import RotaryPhone from "../components/RotaryPhone";
 
 export default function Home() {
   const [isPlaying, setIsPlaying] = useState<boolean | null>(null);
@@ -81,7 +80,7 @@ export default function Home() {
         animate="visible"
         className="w-full"
       >
-        <DeskScene />
+        <DeskScene showRotaryPhone />
       </motion.div>
 
 
