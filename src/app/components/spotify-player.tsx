@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Disc3 } from "lucide-react";
+import { Disc3, GripVertical } from "lucide-react";
 
 interface SpotifyData {
     isPlaying: boolean;
@@ -247,6 +247,7 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
         hasDraggedRef.current = false;
         dragStartRef.current = { x: e.clientX, y: e.clientY };
         
+        window.dispatchEvent(new CustomEvent('spotify-hover-change', { detail: { hovering: false } }));
         window.dispatchEvent(new CustomEvent('spotify-drag-start'));
     };
 
@@ -353,9 +354,17 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
+            onMouseEnter={() => {
+                if (!isPlayedOnVinyl && !isDraggingRef.current) {
+                    window.dispatchEvent(new CustomEvent('spotify-hover-change', { detail: { hovering: true } }));
+                }
+            }}
+            onMouseLeave={() => {
+                window.dispatchEvent(new CustomEvent('spotify-hover-change', { detail: { hovering: false } }));
+            }}
             onClick={handleCardClick}
             onDragStart={(e) => e.preventDefault()}
-            className={`flex flex-col gap-2.5 w-fit ${isPlayedOnVinyl ? 'pointer-events-none' : 'pointer-events-auto'}`}
+            className={`flex flex-col gap-2.5 w-full ${isPlayedOnVinyl ? 'pointer-events-none' : 'pointer-events-auto'}`}
             style={{
                 position: 'relative',
                 touchAction: 'none',
@@ -368,7 +377,13 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                 target="_blank"
                 rel="noopener noreferrer"
                 draggable="false"
-                className={`group flex items-center gap-4 bg-foreground/5 p-3 pr-6 rounded-[28px] border border-foreground/10 ${isLoading || !isPlaying ? 'opacity-60 grayscale hover:grayscale-0' : 'hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10'} transition-all duration-500 w-full relative overflow-hidden`}
+                className={`group flex items-center gap-4 bg-foreground/5 p-3 pr-4 rounded-[28px] border border-foreground/10 ${
+                    isLoading
+                        ? 'opacity-60 grayscale'
+                        : !isPlaying
+                            ? 'opacity-65 grayscale hover:opacity-100 hover:grayscale-0 hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10 hover:-translate-y-0.5 hover:shadow-[0_10px_25px_-10px_rgba(29,185,84,0.28)]'
+                            : 'hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10 hover:-translate-y-0.5 hover:shadow-[0_10px_25px_-10px_rgba(29,185,84,0.28)]'
+                } ${isDragging ? 'cursor-grabbing' : (!isPlayedOnVinyl && !isLoading ? 'cursor-grab' : '')} transition-all duration-500 w-full min-w-[220px] relative overflow-hidden`}
                 style={{
                     pointerEvents: isDragging || isPlayedOnVinyl ? 'none' : 'auto'
                 }}
@@ -396,20 +411,20 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                             src={albumArt}
                             alt="Album art"
                             draggable="false"
-                            className="absolute inset-0 w-full h-full object-cover rounded-full transition-transform duration-0"
+                            className={`absolute inset-0 w-full h-full object-cover rounded-full transition-transform ${!isPlaying ? 'duration-500 group-hover:rotate-[28deg]' : 'duration-0'}`}
                             style={{
                                 maskImage: 'radial-gradient(circle, transparent 15%, black 16%)',
                                 WebkitMaskImage: 'radial-gradient(circle, transparent 15%, black 16%)'
                             }}
                         />
                     ) : (
-                        <Disc3 className="w-5 h-5 text-white/50 z-10" />
+                        <Disc3 className="w-5 h-5 text-white/50 z-10 transition-transform duration-500 group-hover:rotate-[28deg]" />
                     )}
                     <div className="absolute w-2.5 h-2.5 bg-background rounded-full z-10 shadow-inner border border-white/10" />
                     <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-transparent via-white/10 to-transparent pointer-events-none mix-blend-overlay" />
                 </div>
 
-                <div className="flex flex-col max-w-[150px] sm:max-w-[200px] z-10 transition-colors duration-300">
+                <div className="flex flex-col min-w-0 flex-1 z-10 transition-colors duration-300">
                     <div className="flex items-center gap-2 mb-0.5">
                         {isPlaying ? (
                             <span className="text-[9px] sm:text-[10px] font-bold text-[#1DB954] uppercase tracking-widest flex items-center gap-1.5">
@@ -422,10 +437,14 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                             </span>
                         )}
                     </div>
-                    <span className={`text-sm font-bold text-foreground truncate leading-tight transition-colors ${isPlaying ? 'group-hover:text-[#1DB954]' : ''}`}>{title}</span>
+                    <span className="text-sm font-bold text-foreground truncate leading-tight transition-colors group-hover:text-[#1DB954]">{title}</span>
                     <span className="text-xs text-foreground/80 truncate font-medium mt-0.5">{artist}</span>
                     {album && <span className="text-[10px] text-foreground/50 truncate font-medium mt-0.5">{album}</span>}
                 </div>
+
+                {!isLoading && !isPlayedOnVinyl && (
+                    <GripVertical className="w-3.5 h-3.5 text-foreground/0 group-hover:text-foreground/35 transition-all duration-300 shrink-0 -ml-1" />
+                )}
             </a>
         </div>
     );

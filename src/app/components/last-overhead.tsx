@@ -203,7 +203,7 @@ export default function LastOverhead({ onPlaybackChange }: LastOverheadProps) {
             </div>
 
             {/* Details Section */}
-            <div className="flex flex-col max-w-[150px] sm:max-w-[200px] z-10 transition-colors duration-300">
+            <div className="flex flex-col min-w-0 flex-1 z-10 transition-colors duration-300">
                 <div className="flex items-center gap-2 mb-0.5">
                     {state === "live" ? (
                         <span className="text-[9px] sm:text-[10px] font-bold text-[#c084fc] uppercase tracking-widest flex items-center gap-1.5">
@@ -245,11 +245,11 @@ export default function LastOverhead({ onPlaybackChange }: LastOverheadProps) {
         </>
     );
 
-    const baseClasses = `group flex items-center gap-4 bg-foreground/5 p-3 pr-6 rounded-[28px] border border-foreground/10 transition-all duration-500 min-w-[240px] sm:min-w-[280px] relative overflow-hidden`;
+    const baseClasses = `group flex items-center gap-4 bg-foreground/5 p-3 pr-5 rounded-[28px] border border-foreground/10 transition-all duration-500 w-full min-w-[220px] relative overflow-hidden`;
 
     if (flightradarUrl) {
         return (
-            <div className="flex flex-col gap-2.5 w-fit pointer-events-auto">
+            <div className="flex flex-col gap-2.5 w-full pointer-events-auto">
                 <a
                     href={flightradarUrl}
                     target="_blank"
@@ -267,7 +267,7 @@ export default function LastOverhead({ onPlaybackChange }: LastOverheadProps) {
     }
 
     return (
-        <div className="flex flex-col gap-2.5 w-fit pointer-events-auto">
+        <div className="flex flex-col gap-2.5 w-full pointer-events-auto">
             <div
                 className={`${baseClasses} ${
                     state === "quiet" ? "opacity-50" : ""

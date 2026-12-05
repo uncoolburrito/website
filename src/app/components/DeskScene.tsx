@@ -608,29 +608,6 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
     }
   };
 
-  const kick = (energy: number) => {
-    const ctx = ensureAudio();
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(140, t);
-    o.frequency.exponentialRampToValueAtTime(48, t + 0.13);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.12 + 0.3 * energy, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    o.connect(g);
-    g.connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.2);
-  };
-
-  const hat = (energy: number) => {
-    const ctx = actxRef.current;
-    noiseBurst(0.025, 7000, 1.5, 0.03 + 0.05 * energy, ctx ? ctx.currentTime : 0);
-  };
-
   const vinylAudioStart = () => {
     const ctx = ensureAudio();
     if (!ctx) return;
@@ -987,11 +964,26 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
       }
     };
 
+    const handleHoverChange = (e: Event) => {
+      const hovering = Boolean((e as CustomEvent<{ hovering?: boolean }>).detail?.hovering);
+      if (playing) return;
+      if (vinylDiscRef.current) {
+        vinylDiscRef.current.style.boxShadow = hovering
+          ? '0 8px 20px -4px rgba(0,0,0,.6),inset 0 0 22px rgba(0,0,0,.6),0 0 0 1.5px rgba(231,163,230,.28),0 0 18px rgba(231,163,230,.18)'
+          : '0 5px 12px rgba(0,0,0,.5),inset 0 0 22px rgba(0,0,0,.6)';
+      }
+      if (tonearmRef.current) {
+        tonearmRef.current.style.transform = hovering ? 'rotate(34deg)' : 'rotate(40deg)';
+      }
+    };
+
+    window.addEventListener('spotify-hover-change', handleHoverChange);
     window.addEventListener('spotify-drag-start', handleDragStart);
     window.addEventListener('spotify-drag-move', handleDragMove);
     window.addEventListener('spotify-drag-end', handleDragEnd);
 
     return () => {
+      window.removeEventListener('spotify-hover-change', handleHoverChange);
       window.removeEventListener('spotify-drag-start', handleDragStart);
       window.removeEventListener('spotify-drag-move', handleDragMove);
       window.removeEventListener('spotify-drag-end', handleDragEnd);
@@ -1208,8 +1200,6 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
   };
 
   const beatTick = (p: BeatProfile) => {
-    kick(p.energy);
-    
     // Set dynamic beat scale CSS variable for notes & parent elements to pulse in sync
     if (sceneRef.current) {
       sceneRef.current.style.setProperty('--beat-scale', (1 + 0.18 * p.energy).toFixed(3));
@@ -1247,11 +1237,6 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
     const n = 1 + Math.round(p.energy * 2);
     for (let i = 0; i < n; i++) {
       setTimeout(() => emitNote(p), i * (60000 / p.bpm) / (n + 1));
-    }
-    
-    // Offbeat hi-hat sounds
-    if (p.energy > 0.6) {
-      setTimeout(() => hat(p.energy), (60000 / p.bpm) / 2);
     }
   };
 
@@ -1711,9 +1696,11 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
     
     const isFastPrint = m.printDur < 2000;
     if (isFastPrint) {
-      // Scatter throughout the whole width and height of the homepage desk scene
-      m.tx = Math.random() * (cWidth - m.W - 28) + 14;
-      m.ty = Math.random() * (cHeight - m.PH - 28) + 14;
+      // Scatter around the centered desk area (bounded for ultrawide monitors)
+      const scatterW = Math.min(cWidth, 1000);
+      const offsetX = (cWidth - scatterW) / 2;
+      m.tx = offsetX + Math.random() * (scatterW - m.W - 28) + 14;
+      m.ty = Math.random() * Math.max(40, cHeight - m.PH - 28) + 14;
       m.trot = (Math.random() - 0.5) * 50; // wider rotation angles (-25 to 25 deg)
       
       // Eject upwards and spread out horizontally (like throwing papers!)
@@ -1987,20 +1974,20 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
   return (
     <div
       ref={sceneRef}
-      className="relative text-[#e7a3e6] select-none mt-4"
+      className="relative text-[#e7a3e6] select-none mt-2"
       style={{
         width: '100vw',
         marginLeft: 'calc(-50vw + 50%)',
-        height: isMobile ? '480px' : '350px'
+        height: isMobile ? (showRotaryPhone ? '480px' : '400px') : (showRotaryPhone ? '350px' : '250px')
       }}
     >
 
       <div 
         className="absolute z-[18]"
         style={{
-          left: isMobile ? '50%' : (showRotaryPhone ? 'calc(50% - 320px)' : 'calc(50% - 200px)'),
+          left: isMobile ? '50%' : (showRotaryPhone ? 'calc(50% - 320px)' : 'calc(50% - 280px)'),
           transform: 'translateX(-50%)',
-          bottom: isMobile ? (showRotaryPhone ? '300px' : '230px') : (showRotaryPhone ? '45px' : '50px'),
+          bottom: isMobile ? (showRotaryPhone ? '300px' : '215px') : (showRotaryPhone ? '45px' : '24px'),
           width: '252px'
         }}
       >
@@ -2044,7 +2031,8 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
                     borderRadius: '50%',
                     cursor: 'pointer',
                     background: 'repeating-radial-gradient(circle at 50% 50%,#161618 0 1.5px,#0b0b0d 1.5px 3.5px),radial-gradient(circle at 40% 32%,#2b2b31,#07070a 74%)',
-                    boxShadow: '0 5px 12px rgba(0,0,0,.5),inset 0 0 22px rgba(0,0,0,.6)'
+                    boxShadow: '0 5px 12px rgba(0,0,0,.5),inset 0 0 22px rgba(0,0,0,.6)',
+                    transition: 'box-shadow 0.4s ease'
                   }}
                 >
                   {/* Glossy Reflection Sheen */}
@@ -2140,14 +2128,14 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
         onPointerMove={onCamPointerMove}
         onPointerUp={onCamPointerUp}
         onPointerCancel={onCamPointerUp}
-        className={`absolute z-[20] ${isCamDragging ? 'cursor-grabbing' : (cameraActive ? 'cursor-grab' : '')}`}
+        className={`absolute ${cameraActive ? 'z-[60]' : 'z-[20]'} ${isCamDragging ? 'cursor-grabbing' : (cameraActive ? 'cursor-grab' : '')}`}
         style={{
           left: isMobile ? '50%' : 'auto',
-          right: isMobile ? 'auto' : (cameraActive ? '48px' : (showRotaryPhone ? 'calc(50% - 310px)' : '10vw')),
+          right: isMobile ? 'auto' : (cameraActive ? '28px' : (showRotaryPhone ? 'calc(50% - 310px)' : 'calc(50% - 370px)')),
           transform: isMobile 
             ? `translateX(-50%) translate3d(${camPos.x}px, ${camPos.y}px, 0)` 
             : `translate3d(${camPos.x}px, ${camPos.y}px, 0)`,
-          bottom: isMobile ? (showRotaryPhone ? '20px' : '40px') : (cameraActive ? '48px' : (showRotaryPhone ? '45px' : '50px')),
+          bottom: isMobile ? (showRotaryPhone ? '20px' : '24px') : (cameraActive ? '24px' : (showRotaryPhone ? '45px' : '24px')),
           perspective: '1500px',
           transition: isCamDragging 
             ? 'none' 
