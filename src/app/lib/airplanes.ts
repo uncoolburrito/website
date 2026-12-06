@@ -148,7 +148,78 @@ const PROVIDERS: ProviderFetcher[] = [
 
 export interface AircraftFetchResult {
     aircraft: AircraftInfo | null;
+    allAirborne: AircraftInfo[];
+    groundedHexes: string[];
     providerSucceeded: boolean;
+}
+
+export type LiveFlightStatus = "airborne" | "landed" | "gone";
+
+export async function checkAircraftFlightStatus(hex: string): Promise<LiveFlightStatus | null> {
+    const cleanHex = hex.trim().toLowerCase();
+    if (!cleanHex) return null;
+
+    const endpoints = [
+        `https://opendata.adsb.fi/api/v3/icao/${cleanHex}`,
+        `https://api.adsb.lol/v2/hex/${cleanHex}`,
+    ];
+
+    for (const url of endpoints) {
+        try {
+            const res = await fetch(url, {
+                headers: REQUEST_HEADERS,
+                signal: AbortSignal.timeout(4000),
+                next: { revalidate: 0 },
+            });
+            if (!res.ok) continue;
+
+            const data = (await res.json()) as { ac?: RawAircraft[]; aircraft?: RawAircraft[] };
+            const list = Array.isArray(data?.ac)
+                ? data.ac
+                : Array.isArray(data?.aircraft)
+                  ? data.aircraft
+                  : null;
+            if (!list) continue;
+
+            if (list.length === 0) {
+                return "gone";
+            }
+
+            const ac = list[0];
+            if (ac.on_ground || ac.alt_baro === "ground") {
+                return "landed";
+            }
+            if (typeof ac.alt_baro === "number" && ac.alt_baro <= 100 && (ac.gs ?? 0) < 35) {
+                return "landed";
+            }
+            return "airborne";
+        } catch (err) {
+            console.warn(`[Airplanes SDK] Status lookup failed on ${url}:`, err);
+        }
+    }
+
+    return null;
+}
+
+function formatAircraftInfo(raw: RawAircraft, seenAt: number): AircraftInfo {
+    const hex = (raw.hex || "").trim().toLowerCase();
+    const callsign = (raw.flight || "").trim();
+    const type = (raw.t || "Unknown").trim();
+    const registration = (raw.r || "Unknown").trim();
+    const altitudeFt = raw.alt_baro ?? "Unknown";
+    const groundSpeedKt = Math.round(raw.gs || 0);
+    const track = Math.round(raw.track || 0);
+
+    return {
+        hex: hex || undefined,
+        callsign: callsign || "Unknown Callsign",
+        type,
+        registration,
+        altitudeFt,
+        groundSpeedKt,
+        track,
+        seenAt,
+    };
 }
 
 export async function fetchNearestAircraftWithStatus(): Promise<AircraftFetchResult> {
@@ -168,19 +239,23 @@ export async function fetchNearestAircraftWithStatus(): Promise<AircraftFetchRes
     }
 
     if (aircraftList === null) {
-        return { aircraft: null, providerSucceeded: false };
+        return { aircraft: null, allAirborne: [], groundedHexes: [], providerSucceeded: false };
     }
 
     if (aircraftList.length === 0) {
-        return { aircraft: null, providerSucceeded: true };
+        return { aircraft: null, allAirborne: [], groundedHexes: [], providerSucceeded: true };
     }
 
-    let nearestAircraft: RawAircraft | null = null;
-    let minDistance = Infinity;
+    const now = Date.now();
+    const airborneWithDistance: Array<{ distance: number; info: AircraftInfo }> = [];
+    const groundedHexes: string[] = [];
 
     for (const aircraft of aircraftList) {
-        // Skip aircraft on the ground
+        const cleanHex = (aircraft.hex || "").trim().toLowerCase();
+
+        // Track aircraft on the ground so we can detect immediate landings
         if (aircraft.on_ground || aircraft.alt_baro === "ground") {
+            if (cleanHex) groundedHexes.push(cleanHex);
             continue;
         }
 
@@ -190,37 +265,25 @@ export async function fetchNearestAircraftWithStatus(): Promise<AircraftFetchRes
         }
 
         const distance = calculateDistance(anchorLat, anchorLon, aircraft.lat, aircraft.lon);
-        if (distance <= radius && distance < minDistance) {
-            minDistance = distance;
-            nearestAircraft = aircraft;
+        if (distance <= radius) {
+            airborneWithDistance.push({
+                distance,
+                info: formatAircraftInfo(aircraft, now),
+            });
         }
     }
 
-    if (!nearestAircraft) {
-        return { aircraft: null, providerSucceeded: true };
+    if (airborneWithDistance.length === 0) {
+        return { aircraft: null, allAirborne: [], groundedHexes, providerSucceeded: true };
     }
 
-    // Format & trim data defensively
-    const hex = (nearestAircraft.hex || "").trim().toLowerCase();
-    const callsign = (nearestAircraft.flight || "").trim();
-    const type = (nearestAircraft.t || "Unknown").trim();
-    const registration = (nearestAircraft.r || "Unknown").trim();
-    const altitudeFt = nearestAircraft.alt_baro ?? "Unknown";
-    const groundSpeedKt = Math.round(nearestAircraft.gs || 0);
-    const track = Math.round(nearestAircraft.track || 0);
+    airborneWithDistance.sort((a, b) => a.distance - b.distance);
 
     return {
         providerSucceeded: true,
-        aircraft: {
-            hex: hex || undefined,
-            callsign: callsign || "Unknown Callsign",
-            type,
-            registration,
-            altitudeFt,
-            groundSpeedKt,
-            track,
-            seenAt: Date.now(),
-        },
+        aircraft: airborneWithDistance[0].info,
+        allAirborne: airborneWithDistance.map((item) => item.info),
+        groundedHexes,
     };
 }
 
