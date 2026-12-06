@@ -945,6 +945,10 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
     const handleDragStart = () => {
       if (!playing) {
         setVinylZone(true);
+        if (vinylHintRef.current) {
+          vinylHintRef.current.textContent = 'drop here to play';
+          vinylHintRef.current.style.opacity = '1';
+        }
         window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: true } }));
       }
     };
@@ -956,6 +960,9 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
 
     const handleDragEnd = (e: any) => {
       setVinylZone(false);
+      if (vinylHintRef.current) {
+        vinylHintRef.current.style.opacity = '0';
+      }
       window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: false } }));
       const rect = e.detail.rect;
       const forcePlay = e.detail.forcePlay;
@@ -977,13 +984,23 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
       }
     };
 
+    const handleToggleVinyl = () => {
+      if (playing) {
+        stopVinyl();
+      } else {
+        playVinyl();
+      }
+    };
+
     window.addEventListener('spotify-hover-change', handleHoverChange);
+    window.addEventListener('spotify-toggle-vinyl', handleToggleVinyl);
     window.addEventListener('spotify-drag-start', handleDragStart);
     window.addEventListener('spotify-drag-move', handleDragMove);
     window.addEventListener('spotify-drag-end', handleDragEnd);
 
     return () => {
       window.removeEventListener('spotify-hover-change', handleHoverChange);
+      window.removeEventListener('spotify-toggle-vinyl', handleToggleVinyl);
       window.removeEventListener('spotify-drag-start', handleDragStart);
       window.removeEventListener('spotify-drag-move', handleDragMove);
       window.removeEventListener('spotify-drag-end', handleDragEnd);
@@ -1084,6 +1101,7 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
       return;
     }
     if (vinylHintRef.current) {
+      vinylHintRef.current.textContent = 'drag the spotify widget here';
       vinylHintRef.current.style.opacity = '1';
       window.dispatchEvent(new CustomEvent('vinyl-waiting-for-card', { detail: { waiting: true } }));
       
@@ -1359,9 +1377,10 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
     cap.setAttribute('spellcheck', 'false');
     cap.style.cssText = `width:100%;min-height:1em;outline:none;text-align:center;font-family:'Shadows Into Light Two',cursive;font-size:${Math.round(W*0.135)}px;line-height:1.1;color:#1c1a1e;padding-top:${Math.round(W*0.06)}px;cursor:text`;
     
+    const isTouchDevice = typeof window !== 'undefined' && (window.matchMedia('(hover: none)').matches || window.innerWidth < 720);
     const tools = document.createElement('div');
     tools.className = 'pol-tools-menu';
-    tools.style.cssText = `position:absolute;top:6px;right:6px;display:flex;gap:5px;opacity:0;transition:opacity .2s`;
+    tools.style.cssText = `position:absolute;top:6px;right:6px;display:flex;gap:5px;opacity:${isTouchDevice ? '1' : '0'};transition:opacity .2s`;
     
     const dl = document.createElement('div');
     dl.title = 'download';
@@ -1414,7 +1433,7 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
     const delBtn = document.createElement('div');
     delBtn.className = 'pol-del-btn';
     delBtn.title = 'delete from desk';
-    delBtn.style.cssText = `position:absolute;top:6px;left:6px;width:26px;height:26px;border-radius:13px;background:rgba(239,68,68,.85);color:#fbf8f1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .2s, background-color .2s;z-index:90`;
+    delBtn.style.cssText = `position:absolute;top:6px;left:6px;width:26px;height:26px;border-radius:13px;background:rgba(239,68,68,.85);color:#fbf8f1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:${isTouchDevice ? '1' : '0'};transition:opacity .2s, background-color .2s;z-index:90`;
     
     const delIcon = document.createElement('span');
     delIcon.style.cssText = `width:10px;height:10px;display:flex;justify-content:center;align-items:center;line-height:1`;
@@ -1627,8 +1646,10 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
       delBtn.style.opacity = '1';
     });
     el.addEventListener('mouseleave', () => {
-      tools.style.opacity = '0';
-      delBtn.style.opacity = '0';
+      if (!isTouchDevice) {
+        tools.style.opacity = '0';
+        delBtn.style.opacity = '0';
+      }
     });
 
     bindDrag(model);
@@ -1978,16 +1999,16 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
       style={{
         width: '100vw',
         marginLeft: 'calc(-50vw + 50%)',
-        height: isMobile ? (showRotaryPhone ? '480px' : '400px') : (showRotaryPhone ? '350px' : '250px')
+        height: isMobile ? (showRotaryPhone ? '480px' : '185px') : (showRotaryPhone ? '350px' : '250px')
       }}
     >
 
       <div 
         className="absolute z-[18]"
         style={{
-          left: isMobile ? '50%' : (showRotaryPhone ? 'calc(50% - 320px)' : 'calc(50% - 280px)'),
+          left: isMobile ? (showRotaryPhone ? '50%' : '31%') : (showRotaryPhone ? 'calc(50% - 320px)' : 'calc(50% - 280px)'),
           transform: 'translateX(-50%)',
-          bottom: isMobile ? (showRotaryPhone ? '300px' : '215px') : (showRotaryPhone ? '45px' : '24px'),
+          bottom: isMobile ? (showRotaryPhone ? '300px' : '16px') : (showRotaryPhone ? '45px' : '24px'),
           width: '252px'
         }}
       >
@@ -1997,7 +2018,7 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
             style={{
               position: 'relative',
               transformStyle: 'preserve-3d',
-              transform: 'rotateX(56deg) rotateZ(4deg)',
+              transform: isMobile && !showRotaryPhone ? 'rotateX(56deg) rotateZ(4deg) scale(0.62)' : 'rotateX(56deg) rotateZ(4deg)',
               transition: 'transform .6s cubic-bezier(.4,0,.2,1)'
             }}
           >
@@ -2085,7 +2106,10 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
             </div>
           </div>
         </div>
-        <div ref={vinylHintRef} className="absolute left-0 right-0 bottom-[calc(100%+14px)] text-center text-[13px] font-semibold tracking-wider text-foreground/45 opacity-0 transition-opacity duration-300 pointer-events-none select-none">
+        <div
+          ref={vinylHintRef}
+          className={`absolute left-0 right-0 ${isMobile && !showRotaryPhone ? 'bottom-[82%] text-[11px]' : 'bottom-[calc(100%+14px)] text-[13px]'} text-center font-semibold tracking-wider text-foreground/45 opacity-0 transition-opacity duration-300 pointer-events-none select-none`}
+        >
           drag the spotify widget here
         </div>
       </div>
@@ -2130,12 +2154,12 @@ export default function DeskScene({ showRotaryPhone = false }: { showRotaryPhone
         onPointerCancel={onCamPointerUp}
         className={`absolute ${cameraActive ? 'z-[60]' : 'z-[20]'} ${isCamDragging ? 'cursor-grabbing' : (cameraActive ? 'cursor-grab' : '')}`}
         style={{
-          left: isMobile ? '50%' : 'auto',
+          left: isMobile ? (showRotaryPhone ? '50%' : (cameraActive ? '50%' : '74%')) : 'auto',
           right: isMobile ? 'auto' : (cameraActive ? '28px' : (showRotaryPhone ? 'calc(50% - 310px)' : 'calc(50% - 370px)')),
           transform: isMobile 
             ? `translateX(-50%) translate3d(${camPos.x}px, ${camPos.y}px, 0)` 
             : `translate3d(${camPos.x}px, ${camPos.y}px, 0)`,
-          bottom: isMobile ? (showRotaryPhone ? '20px' : '24px') : (cameraActive ? '24px' : (showRotaryPhone ? '45px' : '24px')),
+          bottom: isMobile ? (showRotaryPhone ? '20px' : (cameraActive ? '16px' : '10px')) : (cameraActive ? '24px' : (showRotaryPhone ? '45px' : '24px')),
           perspective: '1500px',
           transition: isCamDragging 
             ? 'none' 

@@ -70,28 +70,28 @@ export default function Home() {
               </div>
             </motion.div>
 
-            {/* 3 x 1 widget row directly above the desk */}
+            {/* 3 x 1 widget row directly above the desk (on mobile, Spotify sits last right above the turntable) */}
             <motion.div variants={itemVariants} className="relative grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5 items-stretch">
-            <div className="flex flex-col gap-2 min-w-0">
-              <span className={`text-sm sm:text-base text-foreground/50 font-medium transition-opacity duration-300 ${isPlaying === null ? 'opacity-0' : 'opacity-100'}`}>
-                {isPlaying ? "what i'm listening to rn:" : "i last listened to:"}
-              </span>
-              <SpotifyPlayer onPlaybackChange={setIsPlaying} />
-            </div>
+              <div className="order-3 md:order-1 flex flex-col gap-2 min-w-0">
+                <span className={`text-sm sm:text-base text-foreground/50 font-medium transition-opacity duration-300 ${isPlaying === null ? 'opacity-0' : 'opacity-100'}`}>
+                  {isPlaying ? "what i'm listening to rn:" : "i last listened to:"}
+                </span>
+                <SpotifyPlayer onPlaybackChange={setIsPlaying} />
+              </div>
 
-            <div className="flex flex-col gap-2 min-w-0">
-              <span className={`text-sm sm:text-base text-foreground/50 font-medium transition-opacity duration-300 ${isOverhead === null ? 'opacity-0' : 'opacity-100'}`}>
-                {isOverhead ? "what's flying above me rn:" : "the last plane that passed by:"}
-              </span>
-              <LastOverhead onPlaybackChange={setIsOverhead} />
-            </div>
+              <div className="order-1 md:order-2 flex flex-col gap-2 min-w-0">
+                <span className={`text-sm sm:text-base text-foreground/50 font-medium transition-opacity duration-300 ${isOverhead === null ? 'opacity-0' : 'opacity-100'}`}>
+                  {isOverhead ? "what's flying above me rn:" : "the last plane that passed by:"}
+                </span>
+                <LastOverhead onPlaybackChange={setIsOverhead} />
+              </div>
 
-            <div className="flex flex-col gap-2 min-w-0">
-              <span className="text-sm sm:text-base text-foreground/50 font-medium">
-                last photo i favourited:
-              </span>
-              <FavoritePhotoWidget />
-            </div>
+              <div className="order-2 md:order-3 flex flex-col gap-2 min-w-0">
+                <span className="text-sm sm:text-base text-foreground/50 font-medium">
+                  last photo i favourited:
+                </span>
+                <FavoritePhotoWidget />
+              </div>
             </motion.div>
           </div>
         </motion.section>

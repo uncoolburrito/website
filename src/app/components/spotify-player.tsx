@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import { Disc3, GripVertical } from "lucide-react";
+
+const subscribeTouch = (cb: () => void) => {
+    if (typeof window === "undefined") return () => {};
+    const mq = window.matchMedia("(pointer: coarse)");
+    mq.addEventListener("change", cb);
+    return () => mq.removeEventListener("change", cb);
+};
+const getIsTouch = () => (typeof window !== "undefined" ? window.matchMedia("(pointer: coarse)").matches : false);
 
 interface SpotifyData {
     isPlaying: boolean;
@@ -22,6 +30,7 @@ interface SpotifyPlayerProps {
 }
 
 export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps = {}) {
+    const isTouch = useSyncExternalStore(subscribeTouch, getIsTouch, () => false);
     const [data, setData] = useState<SpotifyData | null>(null);
     const rotationRef = useRef(0);
     const requestRef = useRef<number>(0);
@@ -234,10 +243,10 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
         };
     }, []);
 
-    // Pointer events for dragging
+    // Pointer events for dragging (desktop & touch)
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if (isPlayedOnVinyl) return;
-        if (e.button !== 0) return; // left click only
+        if (e.button !== 0 && e.pointerType === 'mouse') return; // left click for mouse, allow touch/pen
         
         const el = e.currentTarget;
         el.setPointerCapture(e.pointerId);
@@ -367,27 +376,30 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
             className={`flex flex-col gap-2.5 w-full ${isPlayedOnVinyl ? 'pointer-events-none' : 'pointer-events-auto'}`}
             style={{
                 position: 'relative',
-                touchAction: 'none',
+                touchAction: isPlayedOnVinyl ? 'auto' : 'none',
                 zIndex: isDragging ? 100 : (isPlayedOnVinyl ? -1 : 10),
                 ...cardStyle
             }}
         >
-            <a
-                href={spotifyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                draggable="false"
-                className={`group flex items-center gap-4 bg-foreground/5 p-3 pr-4 rounded-[28px] border border-foreground/10 ${
+            <div
+                className={`group flex items-center gap-3 bg-foreground/5 p-3 pr-4 rounded-[28px] border border-foreground/10 ${
                     isLoading
                         ? 'opacity-60 grayscale'
                         : !isPlaying
                             ? 'opacity-65 grayscale hover:opacity-100 hover:grayscale-0 hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10 hover:-translate-y-0.5 hover:shadow-[0_10px_25px_-10px_rgba(29,185,84,0.28)]'
                             : 'hover:border-[#1DB954]/50 hover:bg-[#1DB954]/10 hover:-translate-y-0.5 hover:shadow-[0_10px_25px_-10px_rgba(29,185,84,0.28)]'
                 } ${isDragging ? 'cursor-grabbing' : (!isPlayedOnVinyl && !isLoading ? 'cursor-grab' : '')} transition-all duration-500 w-full min-w-[220px] relative overflow-hidden`}
-                style={{
-                    pointerEvents: isDragging || isPlayedOnVinyl ? 'none' : 'auto'
-                }}
             >
+                <a
+                    href={spotifyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    draggable="false"
+                    className="flex items-center gap-4 flex-1 min-w-0"
+                    style={{
+                        pointerEvents: isDragging || isPlayedOnVinyl ? 'none' : 'auto'
+                    }}
+                >
                 <div className="relative w-12 h-12 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.2)] shrink-0">
                     {isPlaying && durationMs > 0 && (
                         <svg width="100%" height="100%" viewBox="0 0 56 56" className="absolute -inset-[4px] w-[56px] h-[56px] z-20 pointer-events-none drop-shadow-md">
@@ -441,11 +453,29 @@ export default function SpotifyPlayer({ onPlaybackChange }: SpotifyPlayerProps =
                     <span className="text-xs text-foreground/80 truncate font-medium mt-0.5">{artist}</span>
                     {album && <span className="text-[10px] text-foreground/50 truncate font-medium mt-0.5">{album}</span>}
                 </div>
+                </a>
 
                 {!isLoading && !isPlayedOnVinyl && (
-                    <GripVertical className="w-3.5 h-3.5 text-foreground/0 group-hover:text-foreground/35 transition-all duration-300 shrink-0 -ml-1" />
+                    isTouch ? (
+                        <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                window.dispatchEvent(new CustomEvent('spotify-toggle-vinyl'));
+                            }}
+                            aria-label="Play on record player"
+                            className="shrink-0 z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#e7a3e6]/15 border border-[#e7a3e6]/30 text-[10px] font-bold uppercase tracking-wider text-[#e7a3e6] active:scale-95 transition-transform cursor-pointer"
+                        >
+                            <Disc3 className="w-3.5 h-3.5" />
+                            <span>spin</span>
+                        </button>
+                    ) : (
+                        <GripVertical className="w-3.5 h-3.5 text-foreground/0 group-hover:text-foreground/35 transition-all duration-300 shrink-0 -ml-1" />
+                    )
                 )}
-            </a>
+            </div>
         </div>
     );
 }
