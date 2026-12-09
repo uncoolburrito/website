@@ -10,6 +10,7 @@ const WORK_SUMMARY = {
     title: "Director - CodeDay Labs",
     subtitle: "tech, education & open source",
     hint: "tap to read more",
+    location: "Seattle, Washington, USA",
     description:
         "As the Director of CodeDay Labs, I lead Labs, conduct research, and develop partnerships at the intersection of technology, education, and open source. My work spans engineering, product development, and program strategy, with a focus on creating meaningful opportunities for people.",
 };
@@ -108,7 +109,10 @@ export default function WorkWidget() {
                             {WORK_SUMMARY.description}
                         </p>
 
-                        <div className="mt-3 pt-2.5 border-t border-foreground/10 flex items-center justify-end">
+                        <div className="mt-3 pt-2.5 border-t border-foreground/10 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-foreground/60 truncate">
+                                {WORK_SUMMARY.location}
+                            </span>
                             <Link
                                 href="/work"
                                 onClick={() => setOpen(false)}
