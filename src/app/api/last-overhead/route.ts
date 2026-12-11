@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
 import {
     calculateDistance,
@@ -472,7 +472,8 @@ function buildFlightLinks(ac: EnrichedAircraftInfo): {
     return { liveMapUrl, historyUrl, isCommercial };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+    const isSlim = request.nextUrl.searchParams.get("slim") === "1";
     const now = Date.now();
     const todayKey = getLocalDateKey(now);
     const anchorLat = parseFloat(process.env.ANCHOR_LAT || "22.734338");
@@ -485,6 +486,7 @@ export async function GET() {
     try {
         let lastPollTime = 0;
         let lastAircraft: EnrichedAircraftInfo | null = null;
+        let polled = false;
 
         // 1. Try to load from Redis
         if (redis) {
@@ -511,6 +513,7 @@ export async function GET() {
 
         // 2. Check if the throttle period has expired
         if (now - lastPollTime >= throttleMs) {
+            polled = true;
             console.log("[Last Overhead API] Throttle expired. Fetching fresh plane data...");
             const { aircraft: freshAircraft, allAirborne, groundedHexes, providerSucceeded } =
                 await fetchNearestAircraftWithStatus();
@@ -586,6 +589,19 @@ export async function GET() {
                     lastAircraft.originDistanceKm = Math.round(nm * 1.852);
                 }
             }
+        }
+
+        if (isSlim) {
+            return NextResponse.json(
+                {
+                    ok: true,
+                    polled,
+                    date: todayKey,
+                    callsign: lastAircraft?.callsign ?? null,
+                    status: lastAircraft?.flightStatus ?? null,
+                },
+                { status: 200 }
+            );
         }
 
         // 4. Fetch today's stats (and seed today's lastAircraft if it flew over today and log is empty)
