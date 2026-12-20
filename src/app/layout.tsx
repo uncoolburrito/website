@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Hanken_Grotesk, Shadows_Into_Light_Two, Special_Elit
 // import CustomCursor from "./components/custom-cursor";
 import YouTubeAmbientEngine from "./components/youtube-ambient-engine";
 import Header from "./components/header";
+import StructuredData from "./components/structured-data";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,8 +34,22 @@ const specialElite = Special_Elite({
 });
 
 export const metadata: Metadata = {
-  title: "ramiz",
-  description: "Personal Website",
+  metadataBase: new URL("https://www.ramiz.studio"),
+  title: {
+    default: "ramiz",
+    template: "%s · ramiz",
+  },
+  description:
+    "Ramiz Rahman (ramiz) is the Director of CodeDay Labs at CodeDay, leading strategy, operations, partnerships and program design for NSF-supported open-source internships.",
+  authors: [{ name: "Ramiz Rahman", url: "https://www.ramiz.studio" }],
+  openGraph: {
+    title: "Ramiz Rahman · Director, CodeDay Labs",
+    description:
+      "Ramiz Rahman is the Director of CodeDay Labs at CodeDay, leading open-source internships, partnerships and program design.",
+    url: "https://www.ramiz.studio",
+    siteName: "Ramiz Rahman",
+    type: "profile",
+  },
 };
 
 export default function RootLayout({
@@ -55,6 +70,7 @@ export default function RootLayout({
             `,
           }}
         />
+        <StructuredData />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${hankenGrotesk.variable} ${shadowsIntoLightTwo.variable} ${specialElite.variable} antialiased`}

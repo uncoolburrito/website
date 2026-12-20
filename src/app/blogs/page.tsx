@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 export const metadata = {
-    title: 'Blogs - Ramiz Rahman',
+    title: 'blogs',
     description: 'My thoughts and writings.',
 };
 
