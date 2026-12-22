@@ -6,6 +6,7 @@ const TIMELINE = [
     {
         role: "Director - CodeDay Labs",
         company: "CodeDay",
+        companyUrl: "https://www.codeday.org",
         date: "Apr 2024 — Present",
         location: "Seattle, Washington, United States",
         description: "Overseeing open-source internship experiences for students who can't participate in traditional internships. Leading projects and mentorship."
@@ -15,7 +16,7 @@ const TIMELINE = [
         company: "EDUDIGM EDUCATION",
         date: "Nov 2023 — Jun 2024",
         location: "",
-        description: "Developed strategic product roadmaps and oversaw product launches for STEM education initiatives."
+        description: "Developed strategic product roadmaps and helped launch STEMPowered, bringing hands-on robotics and AI learning to high school and college students."
     },
     {
         role: "Research And Development Associate",
@@ -27,6 +28,7 @@ const TIMELINE = [
     {
         role: "Mentor Manager",
         company: "CodeDay",
+        companyUrl: "https://www.codeday.org",
         date: "Apr 2023 — Aug 2023",
         location: "",
         description: "Guided mentors and helped create a collaborative environment for young technologists and open-source contributors."
@@ -71,6 +73,27 @@ export default function WorkPage() {
                 <p className="text-lg text-foreground/60 font-medium">
                     A timeline of places I've built things.
                 </p>
+                <p className="text-base text-foreground/75 leading-relaxed max-w-2xl">
+                    Ramiz Rahman — Director,{" "}
+                    <a
+                        href="https://labs.codeday.org"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground transition-colors"
+                    >
+                        CodeDay Labs
+                    </a>{" "}
+                    at{" "}
+                    <a
+                        href="https://www.codeday.org"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground transition-colors"
+                    >
+                        CodeDay
+                    </a>
+                    . Previously Head of Product at Edudigm (STEMPowered).
+                </p>
             </motion.section>
 
             <motion.section
@@ -98,7 +121,20 @@ export default function WorkPage() {
                                     {item.role}
                                 </h3>
                                 <div className="flex flex-wrap items-center gap-2 mt-1">
-                                    <h4 className="text-base font-semibold text-accent">{item.company}</h4>
+                                    <h4 className="text-base font-semibold text-accent">
+                                        {item.companyUrl ? (
+                                            <a
+                                                href={item.companyUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="hover:underline underline-offset-4"
+                                            >
+                                                {item.company}
+                                            </a>
+                                        ) : (
+                                            item.company
+                                        )}
+                                    </h4>
                                     {item.location && (
                                         <>
                                             <span className="w-1 h-1 rounded-full bg-foreground/30" />

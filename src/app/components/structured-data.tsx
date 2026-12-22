@@ -62,27 +62,9 @@ const structuredData = {
         "STEM education",
         "Computer science education",
       ],
-      performerIn: [
-        {
-          "@type": "Event",
-          name: "No Internship, No Problem: Using Open Source as Your First Real-World Job",
-          description: "Talk by Ramiz Rahman at SCaLE 23x, the Southern California Linux Expo",
-          url: "https://socallinuxexpo.org/scale/23x/presentations/no-internship-no-problem-using-open-source-your-first-real-world-job",
-          startDate: "2026-03",
-          superEvent: {
-            "@type": "Event",
-            name: "SCaLE 23x (Southern California Linux Expo)",
-            url: "https://www.socallinuxexpo.org/scale/23x",
-          },
-        },
-        {
-          "@type": "Event",
-          name: "Win-Win Collaborations: Turning Open-Source Projects into Training Grounds for the Next Generation and how it can help early careers?",
-          description: "Talk by Ramiz Rahman at PyCon APAC 2025, drawing on the CodeDay Labs model",
-          url: "https://pretalx.com/pycon-apac-2025/speaker/ZH3RZP/",
-          startDate: "2025-03-02",
-          superEvent: { "@type": "Event", name: "PyCon APAC 2025" },
-        },
+      subjectOf: [
+        { "@id": `${SITE_URL}/#talk-scale-23x` },
+        { "@id": `${SITE_URL}/#talk-pycon-apac-2025` },
       ],
       sameAs: [
         "https://www.linkedin.com/in/ramizr/",
@@ -127,6 +109,26 @@ const structuredData = {
       inLanguage: "en",
       author: { "@id": `${SITE_URL}/#person` },
       publisher: { "@id": `${SITE_URL}/#person` },
+    },
+    {
+      "@type": "CreativeWork",
+      "@id": `${SITE_URL}/#talk-scale-23x`,
+      name: "No Internship, No Problem: Using Open Source as Your First Real-World Job",
+      description: "Conference talk by Ramiz Rahman at SCaLE 23x, the Southern California Linux Expo (2026).",
+      url: "https://socallinuxexpo.org/scale/23x/presentations/no-internship-no-problem-using-open-source-your-first-real-world-job",
+      author: { "@id": `${SITE_URL}/#person` },
+      dateCreated: "2026-03",
+      about: ["Open source", "Early-career developers", "Internships"],
+    },
+    {
+      "@type": "CreativeWork",
+      "@id": `${SITE_URL}/#talk-pycon-apac-2025`,
+      name: "Win-Win Collaborations: Turning Open-Source Projects into Training Grounds for the Next Generation and how it can help early careers?",
+      description: "Conference talk by Ramiz Rahman at PyCon APAC 2025, drawing on the CodeDay Labs model.",
+      url: "https://pretalx.com/pycon-apac-2025/speaker/ZH3RZP/",
+      author: { "@id": `${SITE_URL}/#person` },
+      dateCreated: "2025-03-02",
+      about: ["Open source", "CodeDay Labs", "Early-career developers"],
     },
   ],
 };

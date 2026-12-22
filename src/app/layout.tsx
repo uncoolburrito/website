@@ -50,6 +50,12 @@ export const metadata: Metadata = {
     siteName: "Ramiz Rahman",
     type: "profile",
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "Ramiz Rahman · Director, CodeDay Labs",
+    description:
+      "Ramiz Rahman is the Director of CodeDay Labs at CodeDay, leading open-source internships, partnerships and program design.",
+  },
 };
 
 export default function RootLayout({

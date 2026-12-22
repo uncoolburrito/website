@@ -2,7 +2,10 @@ import Link from 'next/link';
 
 export const metadata = {
     title: 'blogs',
-    description: 'My thoughts and writings.',
+    description: 'Essays and notes by Ramiz Rahman on technology, education, software, and open source.',
+    alternates: {
+        canonical: 'https://www.ramiz.studio/blogs',
+    },
 };
 
 const BLOGS = [
