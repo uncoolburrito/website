@@ -70,7 +70,7 @@ const structuredData = {
         "https://www.linkedin.com/in/ramizr/",
         "https://twitter.com/kramizr",
         "https://www.instagram.com/philonoistr/",
-        "https://github.com/uncoolburrito",
+        "https://github.com/ramiz03",
         "https://socallinuxexpo.org/scale/speaker/ramiz-rahman",
         "https://pretalx.com/pycon-apac-2025/speaker/ZH3RZP/",
       ],
