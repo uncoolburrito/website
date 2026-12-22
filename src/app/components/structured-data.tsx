@@ -15,8 +15,14 @@ const structuredData = {
       givenName: "Ramiz",
       familyName: "Rahman",
       url: SITE_URL,
-      // Optional: add a public photo URL of yourself, e.g. `${SITE_URL}/ramiz.jpg`
-      // image: `${SITE_URL}/ramiz.jpg`,
+      image: {
+        "@type": "ImageObject",
+        "@id": `${SITE_URL}/#photo`,
+        url: `${SITE_URL}/ramiz-rahman.jpg`,
+        caption: "Ramiz Rahman",
+        width: 800,
+        height: 800,
+      },
       jobTitle: "Director, CodeDay Labs",
       description:
         "Ramiz Rahman is the Director of CodeDay Labs at CodeDay, a program that gives students " +

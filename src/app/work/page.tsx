@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { motion, Variants } from "framer-motion";
 
 const TIMELINE = [
@@ -73,27 +74,37 @@ export default function WorkPage() {
                 <p className="text-lg text-foreground/60 font-medium">
                     A timeline of places I've built things.
                 </p>
-                <p className="text-base text-foreground/75 leading-relaxed max-w-2xl">
-                    Ramiz Rahman — Director,{" "}
-                    <a
-                        href="https://labs.codeday.org"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground transition-colors"
-                    >
-                        CodeDay Labs
-                    </a>{" "}
-                    at{" "}
-                    <a
-                        href="https://www.codeday.org"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground transition-colors"
-                    >
-                        CodeDay
-                    </a>
-                    . Previously Head of Product at Edudigm (STEMPowered).
-                </p>
+                <div className="flex items-center gap-4 max-w-2xl">
+                    <Image
+                        src="/ramiz-rahman.jpg"
+                        alt="Ramiz Rahman"
+                        width={64}
+                        height={64}
+                        priority
+                        className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border border-foreground/15 shrink-0"
+                    />
+                    <p className="text-base text-foreground/75 leading-relaxed">
+                        Ramiz Rahman — Director,{" "}
+                        <a
+                            href="https://labs.codeday.org"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground transition-colors"
+                        >
+                            CodeDay Labs
+                        </a>{" "}
+                        at{" "}
+                        <a
+                            href="https://www.codeday.org"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground transition-colors"
+                        >
+                            CodeDay
+                        </a>
+                        . Previously Head of Product at Edudigm (STEMPowered).
+                    </p>
+                </div>
             </motion.section>
 
             <motion.section

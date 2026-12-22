@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Terminal, X } from "lucide-react";
+import { ArrowUpRight, X } from "lucide-react";
 
 const WORK_SUMMARY = {
     badge: "currently",
@@ -51,7 +52,14 @@ export default function WorkWidget() {
             >
                 <div className="relative w-12 h-12 rounded-full flex items-center justify-center shadow-[0_0_15px_rgba(0,0,0,0.2)] shrink-0 bg-zinc-900 border border-white/10 overflow-hidden">
                     <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-transparent via-white/5 to-transparent pointer-events-none z-10" />
-                    <Terminal className="w-5 h-5 text-[#38bdf8] transition-transform duration-500 group-hover:scale-110" />
+                    <Image
+                        src="/ramiz-rahman.jpg"
+                        alt="Ramiz Rahman"
+                        width={48}
+                        height={48}
+                        priority
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                    />
                 </div>
 
                 <div className="flex flex-col min-w-0 flex-1 z-10 transition-colors duration-300">
